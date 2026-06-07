@@ -1,0 +1,57 @@
+<section class="daily-intel-panel">
+  <h2>{{ title }}</h2>
+  <p class="sub">{{ subtitle }}</p>
+  <div class="toolbar">
+    @for (d of lookbackOptions; track d) {
+      <button type="button" class="lb" [class.on]="lookbackDays === d" (click)="setLookback(d)">{{ d }}d</button>
+    }
+  </div>
+  @if (loading) {
+    <p class="muted">Loading intelligence…</p>
+  }
+  @if (error) {
+    <p class="warn">{{ error }}</p>
+  }
+  @if (sampleCount) {
+    <p class="meta">{{ sampleCount }} samples mined</p>
+  }
+  @for (card of regimes; track card.regime) {
+    <article class="intel-card open">
+      <header>
+        <h3>{{ card.regime }}</h3>
+        <span class="stats">
+          WR {{ formatPct(card.historicalWinRate) }} · return {{ card.avgReturnPct ?? 0 | number:'1.1-1' }}%
+          · hold {{ card.avgHoldDays }}d · n={{ card.sampleCount }}
+        </span>
+      </header>
+      <section>
+          <h4>Structural summary</h4>
+          <p>{{ card.structuralSummary }}</p>
+          <h4>Exact trigger conditions</h4>
+          <ul class="gates">
+            @for (t of card.exactTriggers; track t.engineeringKey ?? t.label) {
+              <li [class.pass]="t.passed" [class.fail]="!t.passed">{{ formatGate(t) }}</li>
+            }
+          </ul>
+          <h4>Confidence contributors</h4>
+          <ul>
+            @for (c of card.confidenceContributors; track c) {
+              <li>{{ c }}</li>
+            }
+          </ul>
+          <h4>Lifecycle path</h4>
+          <ul>
+            @for (l of card.lifecyclePath; track l) {
+              <li>{{ l }}</li>
+            }
+          </ul>
+          <h4>Failure conditions</h4>
+          <ul>
+            @for (f of card.failureConditions; track f) {
+              <li>{{ f }}</li>
+            }
+          </ul>
+      </section>
+    </article>
+  }
+</section>

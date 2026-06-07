@@ -39,7 +39,7 @@ export class AnalyticsSyncService {
     private playbookStore: PlaybookCandidateStore,
     private injector: Injector
   ) {
-    void this.bootstrap();
+    // Bootstrap runs on demand (Discovery refresh, Edge Lab hydrate, etc.) — not at app open.
     this.store.revision$.subscribe(() => this.scheduleSync());
   }
 

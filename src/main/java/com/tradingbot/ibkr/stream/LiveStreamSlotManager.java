@@ -71,6 +71,9 @@ public class LiveStreamSlotManager {
                     promotionQueue.add(a.symbol());
                 }
                 subscribed = subscriptionManager.subscribeIfNeeded(a.symbol());
+                if (subscribed) {
+                    pause(SUBSCRIBE_PACING_MS);
+                }
             } else if (prevTier == LiveStreamTier.REALTIME || subscriptionManager.isSubscribed(a.symbol())) {
                 demotionQueue.add(a.symbol());
                 subscriptionManager.unsubscribe(a.symbol());

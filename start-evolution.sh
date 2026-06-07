@@ -8,7 +8,7 @@ export PATH="${ROOT}/.tools/node/bin:${ROOT}/frontend/node_modules/.bin:${PATH}"
 echo "=== PKtradingIBKR EVOLUTION (Phase 181) ==="
 echo "Backend:  http://localhost:8180"
 echo "Frontend: http://localhost:4300"
-echo "Profile:  evolution (PAPER_RESEARCH infrastructure)"
+echo "Profile:  evolution,remote (DB: \${DB_HOST:-192.168.2.17})"
 echo "IBKR:     auto-detect Gateway 4002 / TWS 7497 (force: IBKR_PORT=4002 ./start-evolution.sh)"
 echo ""
 
@@ -27,7 +27,7 @@ trap cleanup EXIT INT TERM
 
 (
   cd "$ROOT"
-  export SPRING_PROFILES_ACTIVE=evolution
+  export SPRING_PROFILES_ACTIVE="${SPRING_PROFILES_ACTIVE:-evolution,remote}"
   export PK_APP_VARIANT=evolution
   export IBKR_PORT="${IBKR_PORT:-7497}"
   mvn -q compile spring-boot:run

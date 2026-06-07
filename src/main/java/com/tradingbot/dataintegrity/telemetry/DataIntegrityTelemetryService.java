@@ -20,9 +20,20 @@ public class DataIntegrityTelemetryService {
     private final DataIntegrityTelemetryRepository repository;
     private final IntegrityStateManager stateManager;
 
-    @Async("dataIntegrityExecutor")
+    /** Fire-and-forget — must not use {@code dataIntegrityExecutor} (recovery runs on that pool). */
+    @Async("dataIntegrityTelemetryExecutor")
     @Transactional
     public void record(String eventType, String detail) {
+        persistEvent(eventType, detail);
+    }
+
+    /** Synchronous persist for callers already on {@code dataIntegrityExecutor}. */
+    @Transactional
+    public void recordInline(String eventType, String detail) {
+        persistEvent(eventType, detail);
+    }
+
+    private void persistEvent(String eventType, String detail) {
         DataIntegritySnapshot snap = stateManager.lastSnapshot();
         repository.save(DataIntegrityTelemetryRecord.builder()
                 .eventType(eventType)

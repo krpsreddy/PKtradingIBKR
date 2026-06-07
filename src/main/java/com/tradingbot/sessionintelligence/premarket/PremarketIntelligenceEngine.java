@@ -49,9 +49,13 @@ public class PremarketIntelligenceEngine {
 
         var vwap = vwapEngine.analyze(pmBars, last);
         var persist = persistenceEngine.analyze(pmBars, gap);
-        double rvol = ctx.getLiveEstimatedRvol() != null ? ctx.getLiveEstimatedRvol()
-                : (ctx.getRelativeVolume() != null ? ctx.getRelativeVolume() : 1.0);
-        var rvolA = rvolAnalyzer.analyze(rvol, ctx.getAvgDailyVolume());
+        double rvol = ctx.getRelativeVolume() != null && ctx.getRelativeVolume() > 0
+                ? ctx.getRelativeVolume()
+                : (ctx.getLiveEstimatedRvol() != null ? ctx.getLiveEstimatedRvol() : 1.0);
+        Long avgDaily = ctx.getDailyAvgVolume20d() != null && ctx.getDailyAvgVolume20d() > 0
+                ? ctx.getDailyAvgVolume20d()
+                : ctx.getAvgDailyVolume();
+        var rvolA = rvolAnalyzer.analyze(rvol, avgDaily);
         var gapA = gapEngine.analyze(gap, persist.continuationSurvival(), persist.trendQuality(),
                 vwap.integrityHeld(), rvolA.rvol());
 

@@ -1,7 +1,9 @@
 package com.tradingbot.dataintegrity;
 
+import com.tradingbot.dataintegrity.recovery.GapRecoveryService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -15,6 +17,8 @@ import java.util.Map;
 public class DataIntegrityController {
 
     private final ExecutionSafetyIntegrator integrator;
+    private final DataIntegrityEngine integrityEngine;
+    private final GapRecoveryService gapRecoveryService;
     private final com.tradingbot.repository.DataIntegrityTelemetryRepository telemetryRepository;
 
     @GetMapping
@@ -30,6 +34,16 @@ public class DataIntegrityController {
                 "issues", snap.issues(),
                 "assessedAtMs", snap.assessedAtMs()
         );
+    }
+
+    /** Backfill missing 5m bars after IBKR outage (async). */
+    @PostMapping("/backfill")
+    public Map<String, Object> triggerBackfill() {
+        if (gapRecoveryService.recoveryInProgress()) {
+            return Map.of("started", false, "message", "Recovery already in progress");
+        }
+        gapRecoveryService.backfillAndRebuild(() -> integrityEngine.assessGlobal());
+        return Map.of("started", true, "message", "Gap backfill started");
     }
 
     @GetMapping("/events")

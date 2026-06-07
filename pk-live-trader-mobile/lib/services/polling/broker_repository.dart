@@ -3,10 +3,12 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/config/backend_config.dart';
+import '../../core/util/api_errors.dart';
 import '../../models/broker_connection_status.dart';
 import '../../models/broker_profile.dart';
 import '../api/broker_api.dart';
 import 'live_trader_repository.dart';
+import 'monitor_repository.dart';
 
 class BrokerUiState {
   const BrokerUiState({
@@ -15,6 +17,7 @@ class BrokerUiState {
     this.loading = true,
     this.switching = false,
     this.error,
+    this.statusFromFallback = false,
   });
 
   final BrokerConnectionStatus? status;
@@ -22,6 +25,7 @@ class BrokerUiState {
   final bool loading;
   final bool switching;
   final String? error;
+  final bool statusFromFallback;
 
   BrokerUiState copyWith({
     BrokerConnectionStatus? status,
@@ -29,6 +33,7 @@ class BrokerUiState {
     bool? loading,
     bool? switching,
     String? error,
+    bool? statusFromFallback,
     bool clearError = false,
   }) =>
       BrokerUiState(
@@ -37,6 +42,7 @@ class BrokerUiState {
         loading: loading ?? this.loading,
         switching: switching ?? this.switching,
         error: clearError ? null : (error ?? this.error),
+        statusFromFallback: statusFromFallback ?? this.statusFromFallback,
       );
 }
 
@@ -58,6 +64,19 @@ class BrokerRepository extends Notifier<BrokerUiState> {
         Future.microtask(bootstrap);
       }
     }, fireImmediately: true);
+    ref.listen(monitorProvider, (prev, next) {
+      if (state.status != null && !state.statusFromFallback && state.error == null) {
+        return;
+      }
+      final ops = next.ops;
+      if (ops == null || !ops.ibkrConnected) return;
+      state = state.copyWith(
+        status: BrokerConnectionStatus.fromOperationalMonitor(ops),
+        loading: false,
+        statusFromFallback: true,
+        error: state.error ?? 'Broker API unreachable — showing dashboard IBKR state',
+      );
+    });
     return const BrokerUiState(loading: true);
   }
 
@@ -65,24 +84,73 @@ class BrokerRepository extends Notifier<BrokerUiState> {
     _statusTimer?.cancel();
     final gen = ++_bootGen;
     state = state.copyWith(loading: true, clearError: true);
-    try {
-      final profiles = await _api.profiles();
-      final status = await _api.status();
-      if (_disposed || gen != _bootGen) return;
+    Object? lastError;
+    for (var attempt = 0; attempt < 3; attempt++) {
+      try {
+        final profiles = await _api.profiles();
+        final status = await _api.status();
+        if (_disposed || gen != _bootGen) return;
+        state = state.copyWith(
+          profiles: profiles,
+          status: status,
+          loading: false,
+          statusFromFallback: false,
+          clearError: true,
+        );
+        _startPolling();
+        return;
+      } catch (e) {
+        lastError = e;
+        if (_disposed || gen != _bootGen) return;
+        if (attempt < 2 && isTransientApiError(e)) {
+          await Future.delayed(Duration(seconds: 2 + attempt));
+          continue;
+        }
+        break;
+      }
+    }
+    final fallback = _fallbackStatus();
+    if (_disposed || gen != _bootGen) return;
+    if (fallback != null) {
       state = state.copyWith(
-        profiles: profiles,
-        status: status,
+        status: fallback,
         loading: false,
-        clearError: true,
+        statusFromFallback: true,
+        error: 'Broker API unreachable — showing dashboard IBKR state',
       );
       _startPolling();
-    } catch (e) {
-      if (_disposed || gen != _bootGen) return;
-      state = state.copyWith(
-        loading: false,
-        error: e is Exception ? e.toString().replaceFirst('Exception: ', '') : '$e',
+      return;
+    }
+    state = state.copyWith(
+      loading: false,
+      error: friendlyApiError(lastError ?? 'Broker unreachable'),
+    );
+  }
+
+  BrokerConnectionStatus? _fallbackStatus() {
+    final ops = ref.read(monitorProvider).ops;
+    if (ops != null && (ops.ibkrConnected || ops.ibkrReady)) {
+      return BrokerConnectionStatus.fromOperationalMonitor(ops);
+    }
+    final paper = ref.read(liveTerminalProvider).snapshot?.paperStatus;
+    if (paper != null && paper.ibkrConnected) {
+      return BrokerConnectionStatus(
+        status: 'CONNECTED',
+        phase: 'CONNECTED',
+        mode: paper.mode,
+        profile: 'Evolution',
+        profileId: '',
+        host: '',
+        port: 0,
+        clientId: 0,
+        connected: true,
+        ready: true,
+        streaming: false,
+        message: 'From dashboard snapshot',
+        updatedAt: DateTime.now().millisecondsSinceEpoch,
       );
     }
+    return null;
   }
 
   void _startPolling() {
@@ -98,11 +166,24 @@ class BrokerRepository extends Notifier<BrokerUiState> {
       state = state.copyWith(
         status: s,
         switching: switching ? state.switching : false,
+        statusFromFallback: false,
         clearError: true,
       );
     } catch (e) {
       if (_disposed) return;
-      state = state.copyWith(error: '$e');
+      if (isTransientApiError(e) && state.status != null) {
+        return;
+      }
+      final fallback = _fallbackStatus();
+      if (fallback != null) {
+        state = state.copyWith(
+          status: fallback,
+          statusFromFallback: true,
+          error: 'Broker API slow — dashboard IBKR state',
+        );
+        return;
+      }
+      state = state.copyWith(error: friendlyApiError(e));
     }
   }
 
@@ -111,17 +192,22 @@ class BrokerRepository extends Notifier<BrokerUiState> {
     try {
       final s = await _api.connect(profileId);
       if (_disposed) return;
-      state = state.copyWith(status: s, switching: false, clearError: true);
+      state = state.copyWith(
+        status: s,
+        switching: false,
+        statusFromFallback: false,
+        clearError: true,
+      );
       await ref.read(liveTerminalProvider.notifier).refreshNow();
     } catch (e) {
       if (_disposed) return;
       state = state.copyWith(
         switching: false,
-        error: e is Exception ? e.toString().replaceFirst('Exception: ', '') : '$e',
+        error: friendlyApiError(e),
       );
       try {
         final s = await _api.status();
-        state = state.copyWith(status: s);
+        state = state.copyWith(status: s, statusFromFallback: false);
       } catch (_) {}
     }
   }
@@ -131,13 +217,18 @@ class BrokerRepository extends Notifier<BrokerUiState> {
     try {
       final s = await _api.reconnect();
       if (_disposed) return;
-      state = state.copyWith(status: s, switching: false, clearError: true);
+      state = state.copyWith(
+        status: s,
+        switching: false,
+        statusFromFallback: false,
+        clearError: true,
+      );
       await ref.read(liveTerminalProvider.notifier).refreshNow();
     } catch (e) {
       if (_disposed) return;
       state = state.copyWith(
         switching: false,
-        error: e is Exception ? e.toString().replaceFirst('Exception: ', '') : '$e',
+        error: friendlyApiError(e),
       );
     }
   }

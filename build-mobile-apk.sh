@@ -6,9 +6,9 @@ MOBILE="$ROOT/pk-live-trader-mobile"
 # shellcheck source=scripts/load-mobile-env.sh
 source "$ROOT/scripts/load-mobile-env.sh"
 
-LAN_IP="${PK_LAN_IP:-$(ipconfig getifaddr en0 2>/dev/null || echo 192.168.2.51)}"
-LOCAL_API_BASE="${LOCAL_API_BASE:-http://${LAN_IP}:8180}"
+LOCAL_API_BASE="${LOCAL_API_BASE:-http://${PK_LAN_IP:-192.168.2.17}:8180}"
 REMOTE_API_BASE="${REMOTE_API_BASE:-http://${PK_TAILSCALE_IP:-100.88.194.48}:8180}"
+ZEROTIER_API_BASE="${ZEROTIER_API_BASE:-http://${PK_ZEROTIER_HOST:-76.64.141.94}:${PK_ZEROTIER_PORT:-21238}}"
 
 export ANDROID_HOME="${ANDROID_HOME:-/opt/homebrew/share/android-commandlinetools}"
 export JAVA_HOME="${JAVA_HOME:-/opt/homebrew/opt/openjdk/libexec/openjdk.jdk/Contents/Home}"
@@ -23,7 +23,8 @@ fi
 echo "=== PK Mobile — build APK ==="
 echo "LOCAL_API_BASE=$LOCAL_API_BASE"
 echo "REMOTE_API_BASE=$REMOTE_API_BASE"
-echo "(In-app Local/Remote switch — no rebuild needed to change mode)"
+echo "ZEROTIER_API_BASE=$ZEROTIER_API_BASE"
+echo "(In-app Local / Tailscale / Home switch — no rebuild to change mode)"
 echo "Start backend before testing: ./start-evolution.sh"
 echo ""
 
@@ -31,7 +32,8 @@ cd "$MOBILE"
 flutter pub get
 flutter build apk --release \
   --dart-define=LOCAL_API_BASE="$LOCAL_API_BASE" \
-  --dart-define=REMOTE_API_BASE="$REMOTE_API_BASE"
+  --dart-define=REMOTE_API_BASE="$REMOTE_API_BASE" \
+  --dart-define=ZEROTIER_API_BASE="$ZEROTIER_API_BASE"
 
 APK="$MOBILE/build/app/outputs/flutter-apk/app-release.apk"
 echo ""

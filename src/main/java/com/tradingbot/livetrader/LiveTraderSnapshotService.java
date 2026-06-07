@@ -11,6 +11,7 @@ import com.tradingbot.bearish.TopBearishOpportunitySelector;
 import com.tradingbot.config.IBKRProperties;
 import com.tradingbot.ibkr.IBKRClientService;
 import com.tradingbot.paper.*;
+import com.tradingbot.scanner.audit.ScannerMissedOpportunityAuditService;
 import com.tradingbot.services.TradingSymbolService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -40,20 +41,43 @@ public class LiveTraderSnapshotService {
     private final LiveTraderTelegramService telegramService;
     private final LiveTraderAutoExecutionHook autoExecutionHook;
     private final TopBearishOpportunitySelector topBearishSelector;
+    private final ScannerMissedOpportunityAuditService scannerAuditService;
+    private final PaperExecutionPolicyService paperExecutionPolicyService;
 
     public LiveTraderDtos.Tier1SnapshotDto tier1() {
+        liveScannerService.requestRefreshIfStale(12_000);
+        return tier1FromCache();
+    }
+
+    private volatile LiveTraderDtos.Tier1SnapshotDto tier1RankCache;
+    private volatile long tier1RankCacheMs;
+    private static final long TIER1_RANK_TTL_MS = 2_000L;
+
+    /** Phase 231 — ranked feed from in-memory scanner cache only. */
+    public LiveTraderDtos.Tier1SnapshotDto tier1FromCache() {
+        long now = System.currentTimeMillis();
+        if (tier1RankCache != null && now - tier1RankCacheMs < TIER1_RANK_TTL_MS) {
+            return tier1RankCache;
+        }
+        LiveTraderDtos.Tier1SnapshotDto built = buildTier1FromCache();
+        tier1RankCache = built;
+        tier1RankCacheMs = now;
+        return built;
+    }
+
+    private LiveTraderDtos.Tier1SnapshotDto buildTier1FromCache() {
         if (!runtimeState.isScanningEnabled()) {
             return emptyTier1();
         }
-        liveScannerService.ensureFresh();
         ExecutionFeedSnapshotDto feed = executionEngine.snapshot();
-        ScannerSnapshotDto scanner = liveScannerService.currentSnapshot();
+        ScannerSnapshotDto scanner = liveScannerService.peekSnapshot();
 
         List<LiveTraderDtos.RankedOpportunityDto> ranked = rankingService.rank(feed.feed(), scanner.opportunities());
         if (ranked.isEmpty() && !scanner.opportunities().isEmpty()) {
             ranked = rankingService.rankLiveScanner(scanner.opportunities(), 8);
         }
         LiveTraderDtos.RankedOpportunityDto dominant = ranked.isEmpty() ? null : ranked.get(0);
+        scannerAuditService.recordTier1(ranked);
         return new LiveTraderDtos.Tier1SnapshotDto(
                 dominant,
                 ranked,
@@ -109,7 +133,31 @@ public class LiveTraderSnapshotService {
                         .reason(safety.reason())
                         .gateway(safety.gateway())
                         .build())
+                .executionPolicyLabel(paperExecutionPolicyService.executionModeLabel())
+                .simulatedFillsOnly(paperExecutionPolicyService.isSimulatedModeActive())
+                .autoExecutionBlocked(paperExecutionPolicyService.isSimulatedModeActive())
                 .build();
+    }
+
+    public PaperExecutionDtos.ExecutionStatusDto buildPaperStatusForViewer(PaperExecutionMode mode) {
+        return buildPaperStatus(mode);
+    }
+
+    public LiveTraderDtos.PnlSummaryDto buildPnlForViewer(
+            List<PaperExecutionDtos.PaperExecutionRecordDto> active,
+            PaperExecutionDtos.ExecutionAnalyticsDto analytics
+    ) {
+        return buildPnl(active, analytics);
+    }
+
+    public List<String> buildAdvisoriesForViewer(LiveTraderDtos.Tier1SnapshotDto tier1) {
+        return buildAdvisories(tier1);
+    }
+
+    public List<LiveTraderDtos.BearishOpportunityMobileDto> topBearishForViewer(
+            LiveTraderDtos.Tier1SnapshotDto tier1
+    ) {
+        return topBearishSelector.selectTop(tier1.topRanked(), 5);
     }
 
     private LiveTraderDtos.PnlSummaryDto buildPnl(
@@ -160,11 +208,16 @@ public class LiveTraderSnapshotService {
 
     /** Mobile scanner tab — realtime rankings only (Phase 187). */
     public LiveTraderDtos.Tier1SnapshotDto liveScanTier1(int limit) {
+        liveScannerService.requestRefreshIfStale(2_000);
+        return liveScanTier1FromCache(limit);
+    }
+
+    /** Phase 231 — live scanner rankings from cache (no refresh). */
+    public LiveTraderDtos.Tier1SnapshotDto liveScanTier1FromCache(int limit) {
         if (!runtimeState.isScanningEnabled()) {
             return emptyTier1();
         }
-        liveScannerService.ensureFresh(2_000);
-        ScannerSnapshotDto scanner = liveScannerService.currentSnapshot();
+        ScannerSnapshotDto scanner = liveScannerService.peekSnapshot();
         List<LiveTraderDtos.RankedOpportunityDto> ranked =
                 rankingService.rankLiveScanner(scanner.opportunities(), limit);
         LiveTraderDtos.RankedOpportunityDto dominant = ranked.isEmpty() ? null : ranked.get(0);

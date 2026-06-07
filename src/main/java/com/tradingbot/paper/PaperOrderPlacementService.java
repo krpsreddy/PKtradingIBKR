@@ -4,6 +4,7 @@ import com.ib.client.Contract;
 import com.ib.client.Decimal;
 import com.ib.client.EClientSocket;
 import com.ib.client.Order;
+import com.ib.client.OrderCancel;
 import com.ib.client.Types;
 import com.tradingbot.config.PaperExecutionProperties;
 import com.tradingbot.ibkr.IBKRClientService;
@@ -22,6 +23,30 @@ public class PaperOrderPlacementService {
 
     private final IBKRClientService ibkrClientService;
     private final PaperExecutionProperties properties;
+
+    public PlacementResult placeMarketSell(PaperExecutionRecord record, int quantity) {
+        return placeSell(record, quantity, null);
+    }
+
+    public PlacementResult placeLimitSell(PaperExecutionRecord record, int quantity, BigDecimal limitPrice) {
+        if (limitPrice == null || limitPrice.compareTo(BigDecimal.ZERO) <= 0) {
+            return PlacementResult.failed("Invalid limit price");
+        }
+        return placeSell(record, quantity, limitPrice);
+    }
+
+    public PlacementResult cancelOrder(int orderId) {
+        if (!ibkrClientService.isReadyForOrders()) {
+            return PlacementResult.failed("IBKR API not ready (awaiting nextValidId)");
+        }
+        EClientSocket client = ibkrClientService.getApiClient();
+        if (client == null || !client.isConnected()) {
+            return PlacementResult.failed("IBKR client disconnected");
+        }
+        client.cancelOrder(orderId, new OrderCancel());
+        log.info("Paper order cancel requested orderId={}", orderId);
+        return PlacementResult.submitted(orderId, 0L);
+    }
 
     public PlacementResult placeOneShareBuy(PaperExecutionRecord record) {
         if (!ibkrClientService.isReadyForOrders()) {
@@ -51,11 +76,62 @@ public class PaperOrderPlacementService {
         return c;
     }
 
+    private PlacementResult placeSell(PaperExecutionRecord record, int quantity, BigDecimal limitPrice) {
+        if (!ibkrClientService.isReadyForOrders()) {
+            return PlacementResult.failed("IBKR API not ready (awaiting nextValidId)");
+        }
+        EClientSocket client = ibkrClientService.getApiClient();
+        if (client == null || !client.isConnected()) {
+            return PlacementResult.failed("IBKR client disconnected");
+        }
+        if (quantity <= 0) {
+            return PlacementResult.failed("Invalid sell quantity");
+        }
+        int orderId = ibkrClientService.allocateOrderId();
+        Contract contract = stockContract(record.getSymbol());
+        Order order = limitPrice != null
+                ? limitSellOrder(quantity, limitPrice)
+                : marketSellOrder(quantity);
+        long t0 = System.currentTimeMillis();
+        client.placeOrder(orderId, contract, order);
+        log.info("Paper exit order placed symbol={} orderId={} qty={} type={}",
+                record.getSymbol(), orderId, quantity, limitPrice != null ? "LMT" : "MKT");
+        return PlacementResult.submitted(orderId, System.currentTimeMillis() - t0);
+    }
+
     private Order marketBuyOrder(int qty) {
+        return buyOrder(qty, properties.getOrderType(), null);
+    }
+
+    private Order marketSellOrder(int qty) {
+        return sellOrder(qty, "MKT", null);
+    }
+
+    private Order limitSellOrder(int qty, BigDecimal limitPrice) {
+        return sellOrder(qty, "LMT", limitPrice);
+    }
+
+    private Order buyOrder(int qty, String orderType, BigDecimal limit) {
         Order order = new Order();
         order.action(Types.Action.BUY.name());
-        order.orderType(properties.getOrderType());
+        order.orderType(orderType);
         order.totalQuantity(Decimal.get(qty));
+        if (limit != null) {
+            order.lmtPrice(limit.doubleValue());
+        }
+        order.tif("DAY");
+        order.transmit(true);
+        return order;
+    }
+
+    private Order sellOrder(int qty, String orderType, BigDecimal limit) {
+        Order order = new Order();
+        order.action(Types.Action.SELL.name());
+        order.orderType(orderType);
+        order.totalQuantity(Decimal.get(qty));
+        if (limit != null) {
+            order.lmtPrice(limit.doubleValue());
+        }
         order.tif("DAY");
         order.transmit(true);
         return order;

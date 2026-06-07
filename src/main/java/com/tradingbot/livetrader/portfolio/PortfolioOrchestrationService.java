@@ -2,6 +2,7 @@ package com.tradingbot.livetrader.portfolio;
 
 import com.tradingbot.api.dto.PaperExecutionDtos;
 import com.tradingbot.api.dto.probabilistic.ProbabilisticExecutionDtos.MarketHeartbeatDto;
+import com.tradingbot.config.PaperExecutionProperties;
 import com.tradingbot.dataintegrity.ExecutionSafetyIntegrator;
 import com.tradingbot.decisiontrace.DecisionTraceService;
 import com.tradingbot.livetrader.LiveTraderDtos;
@@ -33,6 +34,7 @@ public class PortfolioOrchestrationService {
     private final PaperExecutionResearchService paperResearchService;
     private final DecisionTraceService decisionTraceService;
     private final ExecutionSafetyIntegrator executionSafetyIntegrator;
+    private final PaperExecutionProperties paperExecutionProperties;
 
     public LiveTraderDtos.PortfolioStateDto refresh(
             LiveTraderDtos.Tier1SnapshotDto tier1,
@@ -40,7 +42,7 @@ public class PortfolioOrchestrationService {
     ) {
         PortfolioExposureModel exposure = buildExposure();
         boolean slotAvailable = !exposure.hasActive();
-        if (!executionSafetyIntegrator.allowsExecution()) {
+        if (!orchestrationAllowed()) {
             return buildStateDto(exposure);
         }
 
@@ -67,7 +69,7 @@ public class PortfolioOrchestrationService {
             LiveTraderDtos.Tier1SnapshotDto tier1,
             MarketHeartbeatDto market
     ) {
-        if (!executionSafetyIntegrator.allowsExecution()) {
+        if (!orchestrationAllowed()) {
             return Optional.empty();
         }
         refresh(tier1, market);
@@ -146,6 +148,14 @@ public class PortfolioOrchestrationService {
             ));
         }
         return out;
+    }
+
+    private boolean orchestrationAllowed() {
+        if (paperExecutionProperties.isSimulatedFillsOnly()
+                && paperExecutionProperties.isResearchEnabled()) {
+            return true;
+        }
+        return executionSafetyIntegrator.allowsExecution();
     }
 
     private PortfolioExposureModel buildExposure() {

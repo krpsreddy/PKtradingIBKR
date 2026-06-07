@@ -17,6 +17,10 @@ import { SIGNAL_INTELLIGENCE_LOOKBACK_DAYS } from '../models/signal-intelligence
 import { ExplainableRegimeExplainerComponent } from '../components/explainable-regime-explainer/explainable-regime-explainer.component';
 import { RegimeIntelligence60dComponent } from './regime-intelligence-60d.component';
 import { HistoricalBulkDiscoveryComponent } from './historical-bulk-discovery.component';
+import { DailyBulkDiscoveryComponent } from './daily-bulk-discovery.component';
+import { DailyExplainableRegimesComponent } from './daily-explainable-regimes.component';
+import { DailyBullishIntelligenceComponent } from './daily-bullish-intelligence.component';
+import { DailyBearishIntelligenceComponent } from './daily-bearish-intelligence.component';
 import { ClusterFamilyRegistryService } from '../services/cluster-family-intelligence/cluster-family-registry.service';
 import { ClusterFamily } from '../services/cluster-family-intelligence/cluster-family.models';
 import { formatCanonicalRegimeLabel } from '../services/cluster-family-intelligence/cluster-family.models';
@@ -24,6 +28,11 @@ import { formatCanonicalRegimeLabel } from '../services/cluster-family-intellige
 export type DiscoveryLabTab =
   | 'bullish-discovery'
   | 'bearish-discovery'
+  | 'daily-bullish'
+  | 'daily-bearish'
+  | 'daily-explainable'
+  | 'daily-bullish-intel'
+  | 'daily-bearish-intel'
   | 'explainable'
   | 'exit-validation'
   | 'regime-intelligence';
@@ -38,7 +47,11 @@ export type DiscoveryLabTab =
     NgComponentOutlet,
     ExplainableRegimeExplainerComponent,
     RegimeIntelligence60dComponent,
-    HistoricalBulkDiscoveryComponent
+    HistoricalBulkDiscoveryComponent,
+    DailyBulkDiscoveryComponent,
+    DailyExplainableRegimesComponent,
+    DailyBullishIntelligenceComponent,
+    DailyBearishIntelligenceComponent
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './autonomous-discovery-lab.component.html',

@@ -423,6 +423,52 @@ app-trading-sidebar {
   }
 }
 
+.toolbar-btn.load-session-btn {
+  border-color: #3d8bfd;
+  color: #9ec5ff;
+  font-weight: 600;
+}
+
+.chart-idle-prompt {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px;
+  text-align: center;
+  background: rgba(13, 17, 23, 0.92);
+  color: #8b949e;
+  font-size: 0.85rem;
+  pointer-events: auto;
+
+  p { margin: 0; max-width: 420px; }
+  strong { color: #c9d1d9; }
+}
+
+.chart-idle-btn {
+  margin-top: 8px;
+  padding: 8px 20px;
+  border-radius: 6px;
+  border: 1px solid #3d8bfd;
+  background: #1f6feb;
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.chart-idle-link {
+  background: transparent;
+  border: none;
+  color: #58a6ff;
+  font-size: 0.75rem;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
 .toolbar-btn {
   display: inline-flex;
   align-items: center;

@@ -1,0 +1,102 @@
+<section class="daily-intel" [class.bearish]="direction === 'bearish'">
+  <h2>Daily Explainable Regimes</h2>
+  <p class="sub">Phase 226C · all regimes expanded — structural summary, triggers, and historical outcome</p>
+
+  <div class="symbol-search">
+    <label>Symbol intelligence</label>
+    <input type="text" placeholder="e.g. NVDA" [value]="symbolQuery" (input)="onSymbolInput($event)" (keyup.enter)="lookupSymbol()" />
+    <button type="button" (click)="lookupSymbol()" [disabled]="symbolLoading">Lookup</button>
+  </div>
+  @if (symbolIntel) {
+    <article class="symbol-card">
+      <h3>{{ symbolIntel.symbol }} · {{ symbolIntel.gradeLabel }} · {{ symbolIntel.regime }}</h3>
+      <p>Score {{ symbolIntel.score }} · WR {{ symbolIntel.winRate }}% · Hold {{ symbolIntel.avgHoldDays }}d · Return {{ symbolIntel.avgReturn }}%</p>
+      <p class="muted">{{ symbolIntel.regimeSummary }}</p>
+      <h4>Why this grade</h4>
+      <ul class="gates">
+        @for (g of symbolIntel.whyThisGrade; track g.engineeringKey ?? g.label) {
+          <li [class.pass]="g.passed" [class.fail]="!g.passed">{{ formatGate(g) }}</li>
+        }
+      </ul>
+      @if (symbolIntel.parabolicNote) {
+        <p class="warn">{{ symbolIntel.parabolicNote }}</p>
+      }
+    </article>
+  }
+  @if (symbolError) {
+    <p class="warn">{{ symbolError }}</p>
+  }
+
+  <nav class="mode-tabs">
+    <button type="button" [class.on]="direction === 'bullish'" (click)="setDirection('bullish')">Bullish</button>
+    <button type="button" [class.on]="direction === 'bearish'" (click)="setDirection('bearish')">Bearish</button>
+  </nav>
+  <div class="toolbar">
+    @for (d of lookbackOptions; track d) {
+      <button type="button" class="lb" [class.on]="lookbackDays === d" (click)="setLookback(d)">{{ d }}d</button>
+    }
+    <button type="button" class="refresh" (click)="refresh()" [disabled]="loading">
+      {{ loading ? 'Loading…' : 'Refresh' }}
+    </button>
+  </div>
+  @if (error) {
+    <p class="warn">{{ error }}</p>
+  }
+  @if (sampleCount) {
+    <p class="meta">{{ sampleCount }} regime-day samples · {{ direction }}</p>
+  }
+  <table class="regime-table">
+    <thead>
+      <tr>
+        <th>Cluster</th>
+        <th>Regime</th>
+        <th>Samples</th>
+        <th>Win rate</th>
+        <th>Avg hold</th>
+        <th>Avg return</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (r of regimes; track r.regime) {
+        <tr class="row open">
+          <td>{{ r.cluster }}</td>
+          <td>{{ r.regime }}</td>
+          <td>{{ r.sampleCount }}</td>
+          <td>{{ formatPct(r.winRate) }}</td>
+          <td>{{ r.avgHoldDays }}d</td>
+          <td>{{ r.avgReturnPct | number:'1.1-1' }}%</td>
+        </tr>
+        <tr class="detail">
+            <td colspan="6">
+              @if (r.parabolicWarning) {
+                <p class="warn">{{ r.parabolicWarning }}</p>
+              }
+              <h4>Structural summary</h4>
+              <p>{{ r.structuralSummary }}</p>
+              <h4>Exact trigger conditions</h4>
+              <ul class="gates">
+                @for (g of r.gates; track g.engineeringKey ?? g.label) {
+                  <li [class.pass]="g.passed" [class.fail]="!g.passed">{{ formatGate(g) }}</li>
+                }
+              </ul>
+              <h4>Confidence contributors</h4>
+              <ul>
+                @for (c of r.confidenceContributors ?? []; track c) {
+                  <li>{{ c }}</li>
+                }
+              </ul>
+              <h4>Failure conditions</h4>
+              <ul>
+                @for (f of r.failureConditions ?? []; track f) {
+                  <li>{{ f }}</li>
+                }
+              </ul>
+              <h4>Historical outcome</h4>
+              <p>{{ r.historicalOutcome }}</p>
+              <p class="muted">Maturity: {{ r.trendMaturity }} · Continuation {{ formatPct(r.continuationProbability) }}</p>
+            </td>
+        </tr>
+      }
+    </tbody>
+  </table>
+</section>

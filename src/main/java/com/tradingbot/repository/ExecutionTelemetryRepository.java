@@ -1,6 +1,7 @@
 package com.tradingbot.repository;
 
 import com.tradingbot.models.ExecutionTelemetryRecord;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.time.Instant;
@@ -13,9 +14,11 @@ public interface ExecutionTelemetryRepository extends JpaRepository<ExecutionTel
 
     List<ExecutionTelemetryRecord> findTop50ByOrderByOpenedAtDesc();
 
-    List<ExecutionTelemetryRecord> findTop200ByClosedAtNotNullOrderByClosedAtDesc();
+    List<ExecutionTelemetryRecord> findByClosedAtNotNullOrderByClosedAtDesc(Pageable pageable);
 
-    List<ExecutionTelemetryRecord> findByClosedAtNotNullOrderByClosedAtDesc();
+    default List<ExecutionTelemetryRecord> findTop200ByClosedAtNotNullOrderByClosedAtDesc() {
+        return findByClosedAtNotNullOrderByClosedAtDesc(Pageable.ofSize(200));
+    }
 
     List<ExecutionTelemetryRecord> findByClosedAtBetweenOrderByClosedAtDesc(Instant from, Instant to);
 

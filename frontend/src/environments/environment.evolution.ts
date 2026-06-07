@@ -11,6 +11,6 @@ export const environment = {
   dashboardPollMs: 15_000,
   dashboardHeavyPollMs: 60_000,
   feedPollMs: 2_000,
-  showNetworkDiagnostics: true,
+  showNetworkDiagnostics: false,
   paperExecutionResearch: true
 };

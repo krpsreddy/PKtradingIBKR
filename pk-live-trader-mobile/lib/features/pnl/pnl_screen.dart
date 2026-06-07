@@ -12,7 +12,8 @@ class PnlScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final pnl = ref.watch(liveTerminalProvider).snapshot?.pnl;
-    final analytics = ref.watch(monitorProvider).analytics;
+    final analytics =
+        ref.watch(liveTerminalProvider).analytics ?? ref.watch(monitorProvider).analytics;
     final quotes = ref.watch(liveTerminalProvider).quotes;
     final positions = ref.watch(liveTerminalProvider).snapshot?.activePositions ?? [];
 
@@ -26,9 +27,12 @@ class PnlScreen extends ConsumerWidget {
       }
     }
 
-    return ListView(
-      padding: const EdgeInsets.all(12),
-      children: [
+    return RefreshIndicator(
+      onRefresh: () => ref.read(liveTerminalProvider.notifier).refreshNow(),
+      child: ListView(
+        padding: const EdgeInsets.all(12),
+        physics: const AlwaysScrollableScrollPhysics(),
+        children: [
         const Text('LIVE P&L', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: PkTheme.muted, letterSpacing: 1.2)),
         const SizedBox(height: 8),
         _PnlCell('Unrealized ΣR', formatR(pnl?.unrealizedSumR)),
@@ -49,7 +53,8 @@ class PnlScreen extends ConsumerWidget {
             style: TextStyle(fontSize: 10, color: PkTheme.muted),
           ),
         ),
-      ],
+        ],
+      ),
     );
   }
 }

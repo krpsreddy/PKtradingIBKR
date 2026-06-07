@@ -20,8 +20,10 @@ import com.tradingbot.execution.paperintelligence.trailing.StructuralTrailingSto
 import com.tradingbot.execution.paperintelligence.trailing.TrailingStopPlan;
 import com.tradingbot.ibkr.IBKRClientService;
 import com.tradingbot.livetrader.LiveTraderDtos;
+import com.tradingbot.quotes.LiveQuoteService;
 import com.tradingbot.models.ExecutionTelemetryRecord;
 import com.tradingbot.models.PaperExecutionRecord;
+import com.tradingbot.paper.ExecutionEntryAlertService;
 import com.tradingbot.paper.PaperExecutionStatus;
 import com.tradingbot.repository.ExecutionTelemetryRepository;
 import com.tradingbot.repository.PaperExecutionRecordRepository;
@@ -35,6 +37,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 /** Phase 210 — orchestrates paper entry/exit intelligence (simulated execution). */
@@ -57,8 +60,10 @@ public class PaperExecutionIntelligenceCoordinator {
     private final ExecutionQualityScoringEngine qualityScoring;
     private final SymbolContextRegistry symbolContextRegistry;
     private final IBKRClientService ibkrClientService;
+    private final LiveQuoteService liveQuoteService;
     private final PaperExecutionRecordRepository repository;
     private final ExecutionTelemetryRepository telemetryRepository;
+    private final ExecutionEntryAlertService entryAlertService;
 
     public boolean isActive() {
         return properties.isIntelligenceEnabled();
@@ -102,7 +107,7 @@ public class PaperExecutionIntelligenceCoordinator {
         StructuralStopPlan stop = stopEngine.plan(opp, ctx, fill.avgFillPrice());
 
         record.setLimitEntryPrice(plan.limitPrice());
-        record.setEntryPrice(plan.limitPrice());
+        record.setEntryPrice(fill.avgFillPrice());
         record.setFillPrice(fill.avgFillPrice());
         record.setSlippage(fill.slippagePct());
         record.setEntryLatencyMs(fill.fillLatencyMs());
@@ -128,6 +133,7 @@ public class PaperExecutionIntelligenceCoordinator {
                 record.getId(), plan, stop, trail, det.state(), BigDecimal.ZERO));
 
         paperTelemetry.captureIntelligentEntry(record, opp, entryReason, plan, fill, stop, det.state());
+        entryAlertService.onPositionOpened(record, opp);
         log.info("Simulated paper entry {} @ {} stop {} fill {} ({})",
                 record.getSymbol(), fill.avgFillPrice(), stop.stopPrice(), fill.fillQuality(), plan.entryStyle());
         return record;
@@ -217,7 +223,15 @@ public class PaperExecutionIntelligenceCoordinator {
             return ctx.getLastPrice();
         }
         Double last = ibkrClientService.getLastPrice(record.getSymbol());
-        return last != null ? last : 0;
+        if (last != null && last > 0) {
+            return last;
+        }
+        var quotes = liveQuoteService.getQuotes(List.of(record.getSymbol()));
+        var dto = quotes.get(record.getSymbol().toUpperCase());
+        if (dto != null && dto.price() > 0) {
+            return dto.price();
+        }
+        return 0;
     }
 
     public record ExitDecision(boolean shouldClose, String reasonCode, String narrative, TrailingStopPlan trail) {}

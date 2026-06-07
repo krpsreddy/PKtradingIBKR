@@ -63,7 +63,7 @@ public class GapRecoveryService {
             log.info("Gap recovery [{}]: {} symbols, {}m historical window",
                     strategy, symbols.size(), durationMin);
 
-            telemetryService.record("RECOVERY_STARTED", strategy + " · " + symbols.size() + " symbols");
+            telemetryService.recordInline("RECOVERY_STARTED", strategy + " · " + symbols.size() + " symbols");
 
             if (strategy != RecoveryDowntimePolicy.Strategy.FRESH_SESSION_BOOTSTRAP) {
                 historicalBackfill.backfillSymbols(symbols, durationMin);
@@ -72,11 +72,11 @@ public class GapRecoveryService {
             for (String sym : symbols) {
                 rebuildSymbol(sym, downtimePolicy.resetLifecycleState(strategy));
             }
-            telemetryService.record("GAP_RECOVERY_COMPLETE",
+            telemetryService.recordInline("GAP_RECOVERY_COMPLETE",
                     strategy + " · " + (System.currentTimeMillis() - started) + "ms");
         } catch (Exception ex) {
             log.warn("Gap recovery failed: {}", ex.getMessage());
-            telemetryService.record("GAP_RECOVERY_FAILED", ex.getMessage());
+            telemetryService.recordInline("GAP_RECOVERY_FAILED", ex.getMessage());
         } finally {
             recoveryInProgress.set(false);
             if (onComplete != null) {
@@ -93,7 +93,7 @@ public class GapRecoveryService {
             stateRebuildEngine.resetLifecycle(symbol);
         }
         stateRebuildEngine.rebuildSymbol(symbol, ctx, candles, continuity.continuityScore());
-        telemetryService.record("SYMBOL_REBUILT", symbol + " candles=" + candles.size());
+        telemetryService.recordInline("SYMBOL_REBUILT", symbol + " candles=" + candles.size());
     }
 
     public int stabilizationCandlesRequired() {

@@ -13,7 +13,11 @@ import java.time.Instant;
 @Table(name = "paper_execution_records", indexes = {
         @Index(name = "idx_paper_exec_symbol", columnList = "symbol"),
         @Index(name = "idx_paper_exec_status", columnList = "status"),
-        @Index(name = "idx_paper_exec_submitted", columnList = "submitted_at")
+        @Index(name = "idx_paper_exec_submitted", columnList = "submitted_at"),
+        @Index(name = "idx_paper_exec_status_submitted", columnList = "status, submitted_at"),
+        @Index(name = "idx_paper_exec_updated", columnList = "updated_at"),
+        @Index(name = "idx_paper_exec_ibkr_order", columnList = "ibkr_order_id"),
+        @Index(name = "idx_paper_exec_exit_ibkr", columnList = "exit_ibkr_order_id")
 })
 @Getter
 @Setter
@@ -61,6 +65,10 @@ public class PaperExecutionRecord {
 
     @Column(name = "ibkr_order_id")
     private Integer ibkrOrderId;
+
+    /** Phase 234 — IBKR permanent order id when filled via gateway. */
+    @Column(name = "ibkr_perm_id")
+    private Long ibkrPermId;
 
     @Column(name = "order_type", length = 16)
     private String orderType;
@@ -133,6 +141,26 @@ public class PaperExecutionRecord {
 
     @Column(name = "simulated_fill")
     private Boolean simulatedFill;
+
+    /** Phase 239 — pending exit order at IBKR. */
+    @Column(name = "exit_ibkr_order_id")
+    private Integer exitIbkrOrderId;
+
+    @Column(name = "exit_order_status", length = 32)
+    private String exitOrderStatus;
+
+    @Column(name = "exit_order_type", length = 16)
+    private String exitOrderType;
+
+    @Column(name = "exit_limit_price", precision = 18, scale = 6)
+    private BigDecimal exitLimitPrice;
+
+    @Column(name = "exit_submitted_at")
+    private Instant exitSubmittedAt;
+
+    /** Phase 233 — entry Telegram sent once when position opens. */
+    @Column(name = "telegram_entry_alert_sent")
+    private Boolean telegramEntryAlertSent;
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;

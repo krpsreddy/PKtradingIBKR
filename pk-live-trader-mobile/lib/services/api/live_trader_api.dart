@@ -23,7 +23,7 @@ class LiveTraderApi {
     return Tier1Snapshot.fromJson(r.data ?? {});
   }
 
-  /// Phase 187 — realtime live scanner rankings (mobile scanner tab).
+  /// Phase 187 — realtime 5m intraday rankings (Intraday tab).
   Future<Tier1Snapshot> liveScan({int limit = 8}) async {
     final r = await _dio.get<Map<String, dynamic>>(
       '/api/live-trader/live-scan',

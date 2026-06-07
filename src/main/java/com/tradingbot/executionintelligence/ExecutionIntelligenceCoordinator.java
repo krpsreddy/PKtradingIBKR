@@ -35,7 +35,7 @@ public class ExecutionIntelligenceCoordinator {
         if (opp == null) {
             return OpportunityIntelligenceSnapshot.blocked("No opportunity");
         }
-        MarketStructureAssessment market = marketStructureEngine.assess();
+        MarketStructureAssessment market = marketStructureEngine.current();
         if (!marketStructureEngine.allowsContinuationRegime(opp.regime())) {
             OpportunityIntelligenceSnapshot snap = OpportunityIntelligenceSnapshot.blocked(
                     "Market structure blocks regime " + opp.regime());

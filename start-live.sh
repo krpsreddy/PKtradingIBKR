@@ -9,7 +9,7 @@ echo "=== PK LIVE RUNTIME (8080 / IBKR 4001) ==="
 lsof -t -i:8080 2>/dev/null | xargs kill -9 2>/dev/null || true
 sleep 1
 
-export SPRING_PROFILES_ACTIVE=live
+export SPRING_PROFILES_ACTIVE=live,remote
 export PK_APP_VARIANT=live
 export IBKR_PORT=4001
 

@@ -1,0 +1,31 @@
+import 'package:flutter/material.dart';
+
+import '../../features/intraday/intraday_screen.dart';
+import '../../features/monitor/monitor_screen.dart';
+import '../../features/pnl/pnl_screen.dart';
+import '../../features/positions/positions_screen.dart';
+import '../../features/swing/swing_screen.dart';
+
+/// Bottom navigation tabs — extend here (e.g. DISCOVERY, TRADINGVIEW) without renaming routes.
+enum AppShellTab {
+  intraday(Icons.bolt, 'Intraday'),
+  swing(Icons.trending_up, 'Swing'),
+  positions(Icons.account_balance_wallet, 'Positions'),
+  pnl(Icons.show_chart, 'PnL'),
+  monitor(Icons.monitor_heart, 'Monitor');
+
+  const AppShellTab(this.icon, this.label);
+
+  final IconData icon;
+  final String label;
+
+  Widget buildPage() => switch (this) {
+        AppShellTab.intraday => const IntradayScreen(),
+        AppShellTab.swing => const SwingScreen(),
+        AppShellTab.positions => const PositionsScreen(),
+        AppShellTab.pnl => const PnlScreen(),
+        AppShellTab.monitor => const MonitorScreen(),
+      };
+
+  static List<AppShellTab> get mainTabs => AppShellTab.values;
+}

@@ -2,6 +2,8 @@ package com.tradingbot.api.dto;
 
 import com.tradingbot.models.PaperExecutionRecord;
 import com.tradingbot.paper.IbkrGatewayMode;
+import com.tradingbot.paper.ExecutionSource;
+import com.tradingbot.paper.OrderLifecycleStatus;
 import com.tradingbot.paper.PaperExecutionMode;
 import com.tradingbot.paper.PaperExecutionStatus;
 import lombok.Builder;
@@ -28,6 +30,10 @@ public final class PaperExecutionDtos {
         boolean ibkrConnected;
         boolean ibkrReadyForOrders;
         SafetyDto safety;
+        /** Phase 239 — IBKR_PAPER_EXECUTION vs SIMULATION_MODE */
+        String executionPolicyLabel;
+        boolean simulatedFillsOnly;
+        boolean autoExecutionBlocked;
     }
 
     @Value
@@ -75,6 +81,31 @@ public final class PaperExecutionDtos {
         String blockedReason;
         String exitSuggestion;
         Instant updatedAt;
+        /** Phase 233 — fill-based PnL visibility */
+        BigDecimal currentPrice;
+        BigDecimal unrealizedPnL;
+        BigDecimal unrealizedPnLPercent;
+        int daysOpen;
+        Instant entryTimestamp;
+        String entryPriceSource;
+        BigDecimal limitEntryPrice;
+        /** Phase 234 — order lifecycle visibility */
+        ExecutionSource executionSource;
+        OrderLifecycleStatus orderStatus;
+        String brokerOrderId;
+        String brokerPermId;
+        Instant submittedTime;
+        Instant filledTime;
+        BigDecimal limitPrice;
+        Boolean simulatedFill;
+        Instant createdAt;
+        /** Phase 239 — pending exit at IBKR */
+        Integer exitIbkrOrderId;
+        String exitOrderStatus;
+        String exitOrderType;
+        BigDecimal exitLimitPrice;
+        OrderLifecycleStatus exitOrderLifecycle;
+        Instant exitSubmittedAt;
     }
 
     @Value

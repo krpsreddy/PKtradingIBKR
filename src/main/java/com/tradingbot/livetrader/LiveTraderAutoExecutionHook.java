@@ -1,6 +1,7 @@
 package com.tradingbot.livetrader;
 
 import com.tradingbot.api.dto.PaperProbeRequest;
+import com.tradingbot.config.PaperExecutionProperties;
 import com.tradingbot.intelligence.situational.MarketHeartbeatService;
 import com.tradingbot.livetrader.execution.ExecutionQuality;
 import com.tradingbot.livetrader.execution.ExecutionSafetyService;
@@ -10,7 +11,9 @@ import com.tradingbot.bearish.BearishOperationalService;
 import com.tradingbot.executionintelligence.ExecutionIntelligenceCoordinator;
 import com.tradingbot.livetrader.portfolio.PortfolioOrchestrationService;
 import com.tradingbot.models.PaperExecutionRecord;
+import com.tradingbot.paper.ManualExitCooldownService;
 import com.tradingbot.paper.PaperExecutionMode;
+import com.tradingbot.paper.PaperExecutionPolicyService;
 import com.tradingbot.paper.PaperExecutionResearchService;
 import com.tradingbot.paper.PaperExecutionStateService;
 import com.tradingbot.paper.PaperExecutionStatus;
@@ -41,12 +44,19 @@ public class LiveTraderAutoExecutionHook {
     private final DecisionTraceService decisionTraceService;
     private final BearishOperationalService bearishOperationalService;
     private final RuntimeProfileService runtimeProfileService;
+    private final PaperExecutionProperties paperExecutionProperties;
+    private final PaperExecutionPolicyService policyService;
+    private final ManualExitCooldownService manualExitCooldownService;
 
     private final Map<String, Instant> lastProbeBySymbol = new ConcurrentHashMap<>();
 
     public void maybeExecute(LiveTraderDtos.Tier1SnapshotDto tier1) {
         if (!runtimeProfileService.allowsAutoPaper()) return;
         if (!runtimeState.isAutoExecutionEnabled()) return;
+        if (policyService.isSimulatedModeActive()) {
+            log.debug("Auto paper blocked: simulation mode (IBKR paper required)");
+            return;
+        }
         if (runtimeState.getExecutionMode() != PaperExecutionMode.PAPER_RESEARCH) return;
         if (!paperStateService.isResearchInfrastructureEnabled()) return;
         if (tier1.topRanked() == null || tier1.topRanked().isEmpty()) return;
@@ -65,12 +75,19 @@ public class LiveTraderAutoExecutionHook {
         }
 
         LiveTraderDtos.RankedOpportunityDto opp = oppOpt.get();
+        if (manualExitCooldownService.isBlocked(opp.symbol())) {
+            log.debug("Auto paper blocked: manual exit cooldown {}s remaining for {}",
+                    manualExitCooldownService.remainingSeconds(opp.symbol()), opp.symbol());
+            return;
+        }
         if (bearishOperationalService.blocksAutoExecution(opp)) {
             log.debug("Auto paper blocked by bearish operational intelligence: {}", opp.symbol());
             decisionTraceService.traceAutoEntryBlocked(opp, "Bearish long suppression / conflict");
             return;
         }
-        if (!executionIntelligence.allowsAutoEntry(opp)) {
+        boolean offlineResearch = paperExecutionProperties.isSimulatedFillsOnly()
+                && paperExecutionProperties.isResearchEnabled();
+        if (!offlineResearch && !executionIntelligence.allowsAutoEntry(opp)) {
             String block = executionIntelligence.autoEntryBlockReason(opp);
             log.debug("Auto paper blocked by entry intelligence: {}", block);
             decisionTraceService.traceAutoEntryBlocked(opp, block != null ? block : "Intelligence gate");

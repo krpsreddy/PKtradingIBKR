@@ -33,6 +33,7 @@ public class PaperExecutionResearchService {
     private final ExecutionSafetyService executionSafetyService;
     private final PaperExecutionIntelligenceCoordinator paperIntelligence;
     private final RuntimeProfileService runtimeProfileService;
+    private final PaperExecutionPolicyService policyService;
 
     @Transactional
     public PaperExecutionRecord submitProbe(PaperProbeRequest request) {
@@ -79,13 +80,20 @@ public class PaperExecutionResearchService {
 
         record.setSubmittedAt(Instant.now());
         record.setStatus(PaperExecutionStatus.SUBMITTED);
+        if (opp != null && opp.persistenceSeconds() > 0) {
+            record.setPersistenceDurationSec(opp.persistenceSeconds());
+        }
         repository.save(record);
 
-        if (paperIntelligence.isSimulatedFillsOnly() && opp != null) {
-            return paperIntelligence.executeSimulatedEntry(record, opp, request.planSource());
-        }
-
         if (paperIntelligence.isSimulatedFillsOnly()) {
+            if (policyService.isIbkrPaperOnly()) {
+                record.setStatus(PaperExecutionStatus.REJECTED);
+                record.setBlockedReason(policyService.rejectSimulatedCreationReason());
+                return repository.save(record);
+            }
+            if (opp != null) {
+                return paperIntelligence.executeSimulatedEntry(record, opp, request.planSource());
+            }
             record.setStatus(PaperExecutionStatus.REJECTED);
             record.setBlockedReason("Simulated fills require ranked opportunity context");
             return repository.save(record);
@@ -143,7 +151,9 @@ public class PaperExecutionResearchService {
                 PaperExecutionStatus.PARTIALLY_FILLED,
                 PaperExecutionStatus.FILLED,
                 PaperExecutionStatus.OPEN
-        ));
+        )).stream()
+                .filter(policyService::isEligibleOpenPosition)
+                .toList();
     }
 
     public List<PaperExecutionRecord> history() {
@@ -172,7 +182,10 @@ public class PaperExecutionResearchService {
     private boolean isDeduped(String symbol, String regime) {
         Instant after = Instant.now().minus(properties.getDedupeMinutes(), ChronoUnit.MINUTES);
         return repository.findTopBySymbolAndRegimeAndSubmittedAtAfterOrderBySubmittedAtDesc(symbol, regime, after)
-                .filter(r -> r.getStatus() != PaperExecutionStatus.BLOCKED)
+                .filter(r -> r.getStatus() == PaperExecutionStatus.SUBMITTED
+                        || r.getStatus() == PaperExecutionStatus.PARTIALLY_FILLED
+                        || r.getStatus() == PaperExecutionStatus.FILLED
+                        || r.getStatus() == PaperExecutionStatus.OPEN)
                 .isPresent();
     }
 

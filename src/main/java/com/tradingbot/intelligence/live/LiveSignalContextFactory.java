@@ -20,16 +20,18 @@ public class LiveSignalContextFactory {
     public IntelligenceSignalContext fromSymbolContext(SymbolContext ctx) {
         String sym = ctx.getSymbol();
         IndicatorDto ind = ctx.getLatestIndicators();
-        Double rvol = firstNonNull(ctx.getLiveEstimatedRvol(), ctx.getRelativeVolume(),
+        Double rvol = firstNonNull(
+                ctx.getRelativeVolume(),
+                ctx.getLiveEstimatedRvol(),
                 ind != null ? ind.getRelativeVolume() : null);
         Double vwapDist = vwapDistancePct(ctx, ind);
         Double trendAlign = trendAlignment(ctx, ind);
         String regime = mapMarketRegime(ctx);
         String signalType = firstNonBlank(ctx.getReadinessState(), ctx.getSignalState(), "LIVE_SCAN");
         Double price = ctx.getLastPrice();
-        Boolean extended = ctx.getGapPercent() != null && ctx.getGapPercent() > 2.5;
-        Double vol = ind != null && ind.getAvgVolume() > 0
-                ? (double) ind.getAvgVolume() : null;
+        Double gap = ctx.getGapPercent();
+        Boolean extended = gap != null && gap > 2.5;
+        Double vol = resolveBaselineVolume(ctx, ind);
 
         long ts = ctx.getLastUpdate() != null ? ctx.getLastUpdate().toEpochMilli() : Instant.now().toEpochMilli();
         return new IntelligenceSignalContext(
@@ -84,6 +86,21 @@ public class LiveSignalContextFactory {
         if ("bullish".equals(trend)) return "TREND_UP";
         if ("bearish".equals(trend)) return "TREND_DOWN";
         return "CHOP";
+    }
+
+    private static Double resolveBaselineVolume(SymbolContext ctx, IndicatorDto ind) {
+        Long daily20 = ctx.getDailyAvgVolume20d();
+        if (daily20 != null && daily20 > 0) {
+            return daily20.doubleValue();
+        }
+        Long avgDaily = ctx.getAvgDailyVolume();
+        if (avgDaily != null && avgDaily > 0) {
+            return avgDaily.doubleValue();
+        }
+        if (ind != null && ind.getAvgVolume() > 0) {
+            return (double) ind.getAvgVolume();
+        }
+        return null;
     }
 
     private static Double firstNonNull(Double... values) {

@@ -4,5 +4,11 @@ spring.datasource.username=pk
 # Copy to application-local.properties (gitignored):
 spring.datasource.password=your-password-here
 
+# Default DB is remote 192.168.2.17. Rare local-only Postgres on this laptop:
+# export DB_HOST=localhost
+
 telegram.bot-token=your-bot-token
 telegram.chat-id=your-chat-id
+
+# Phase 222 — Finnhub fallback for daily candles (free tier)
+FINNHUB_API_KEY=your-finnhub-key

@@ -114,10 +114,14 @@ public class RealTimeExecutionEngine {
     }
 
     public ExecutionFeedSnapshotDto snapshot() {
+        int symbolCount = symbolContextRegistry.all().size();
+        if (symbolCount <= 0) {
+            symbolCount = cachedFeed.size();
+        }
         return new ExecutionFeedSnapshotDto(
                 true,
                 lastScanAt > 0 ? lastScanAt : System.currentTimeMillis(),
-                tradingSymbolService.getScanSymbolSet().size(),
+                symbolCount,
                 generation.get(),
                 List.copyOf(cachedFeed),
                 List.of(

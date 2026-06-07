@@ -1,16 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/config/app_config.dart';
+import '../core/config/backend_config.dart';
+import '../core/navigation/app_shell_tab.dart';
+import '../core/navigation/shell_tab_index_provider.dart';
 import '../core/theme/pk_theme.dart';
-import '../widgets/backend_mode_switch.dart';
+import '../services/polling/live_trader_repository.dart';
+import '../services/polling/monitor_repository.dart';
 import '../widgets/runtime_banner.dart';
-import '../widgets/runtime_selector.dart';
-import '../features/monitor/monitor_screen.dart';
-import '../features/pnl/pnl_screen.dart';
-import '../features/positions/positions_screen.dart';
-import '../features/scanner/scanner_screen.dart';
-import '../features/trader/trader_screen.dart';
-import '../features/tradingview/tradingview_screen.dart';
 
 class ShellScreen extends ConsumerStatefulWidget {
   const ShellScreen({super.key});
@@ -22,55 +20,80 @@ class ShellScreen extends ConsumerStatefulWidget {
 class _ShellScreenState extends ConsumerState<ShellScreen> {
   int _index = 0;
 
-  static const _tabs = [
-    (icon: Icons.bolt, label: 'Trader'),
-    (icon: Icons.list, label: 'Scanner'),
-    (icon: Icons.candlestick_chart, label: 'TV'),
-    (icon: Icons.account_balance_wallet, label: 'Positions'),
-    (icon: Icons.show_chart, label: 'P&L'),
-    (icon: Icons.monitor_heart, label: 'Monitor'),
-  ];
+  void _onTabSelected(int i) {
+    setState(() => _index = i);
+    ref.read(shellTabIndexProvider.notifier).state = i;
+    if (ref.read(backendConfigProvider).ready) {
+      _applyTabPolicy(i);
+    }
+  }
 
-  static const _pages = [
-    TraderScreen(),
-    ScannerScreen(),
-    TradingViewScreen(),
-    PositionsScreen(),
-    PnlScreen(),
-    MonitorScreen(),
-  ];
+  /// Dashboard polls globally; quotes only on tabs that show live marks.
+  void _applyTabPolicy(int index) {
+    final tab = AppShellTab.mainTabs[index];
+    final live = ref.read(liveTerminalProvider.notifier);
+    final monitor = ref.read(monitorProvider.notifier);
+
+    switch (tab) {
+      case AppShellTab.intraday:
+        live.setQuoteRefreshInterval(AppConfig.quotesInterval);
+        monitor.setRefreshInterval(null);
+        live.refreshNow();
+      case AppShellTab.swing:
+        live.setQuoteRefreshInterval(null);
+        monitor.setRefreshInterval(null);
+      case AppShellTab.positions:
+        live.setQuoteRefreshInterval(AppConfig.quotesInterval);
+        monitor.setRefreshInterval(null);
+        live.refreshNow();
+      case AppShellTab.pnl:
+        live.setQuoteRefreshInterval(AppConfig.quotesInterval);
+        monitor.setRefreshInterval(null);
+        live.refreshNow();
+      case AppShellTab.monitor:
+        live.setQuoteRefreshInterval(null);
+        monitor.setRefreshInterval(AppConfig.monitorInterval);
+        monitor.refresh();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    final tabs = AppShellTab.mainTabs;
+
+    ref.listen(backendConfigProvider, (prev, next) {
+      if (!next.ready) return;
+      final becameReady = prev == null || !prev.ready;
+      if (becameReady) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _applyTabPolicy(_index));
+      }
+    });
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('PK Live Trader', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
         backgroundColor: PkTheme.bg,
-        actions: const [
-          Padding(
-            padding: EdgeInsets.only(right: 4),
-            child: Center(child: RuntimeSelector()),
-          ),
-          Padding(
-            padding: EdgeInsets.only(right: 8),
-            child: Center(child: BackendModeSwitch()),
-          ),
-        ],
       ),
       body: Column(
         children: [
           const RuntimeBanner(),
-          Expanded(child: IndexedStack(index: _index, children: _pages)),
+          Expanded(
+            child: IndexedStack(
+              index: _index,
+              children: [for (final t in tabs) t.buildPage()],
+            ),
+          ),
         ],
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
-        onDestinationSelected: (i) => setState(() => _index = i),
+        onDestinationSelected: _onTabSelected,
         backgroundColor: PkTheme.panel,
         indicatorColor: PkTheme.green.withValues(alpha: 0.2),
-        destinations: _tabs
-            .map((t) => NavigationDestination(icon: Icon(t.icon), label: t.label))
-            .toList(),
+        destinations: [
+          for (final t in tabs)
+            NavigationDestination(icon: Icon(t.icon), label: t.label),
+        ],
       ),
     );
   }

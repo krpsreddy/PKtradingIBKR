@@ -32,6 +32,13 @@ public interface CandleRepository extends JpaRepository<Candle, Long> {
 
     Optional<Candle> findBySymbolAndTimeframeAndOpenTime(String symbol, String timeframe, LocalDateTime openTime);
 
+    /** Latest bar only — used by quote fallback (avoids full session load). */
+    Optional<Candle> findFirstBySymbolAndTimeframeOrderByOpenTimeDesc(String symbol, String timeframe);
+
+    /** Most recent bar strictly before [before] — prior session reference close. */
+    Optional<Candle> findFirstBySymbolAndTimeframeAndOpenTimeBeforeOrderByOpenTimeDesc(
+            String symbol, String timeframe, LocalDateTime before);
+
     @Modifying
     @Query(value = """
             INSERT INTO candles (symbol, timeframe, open, high, low, close, volume, open_time, close_time)

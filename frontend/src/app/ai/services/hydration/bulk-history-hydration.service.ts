@@ -49,6 +49,7 @@ export class BulkHistoryHydrationService {
   private startedAt: number | null = null;
   private autoAnalyze = true;
   private parallelism = HYDRATION_PARALLEL_SYMBOLS;
+  private scanCancelled = false;
 
   constructor(
     private http: HttpClient,
@@ -65,8 +66,16 @@ export class BulkHistoryHydrationService {
     this.queue.setWorker(job => this.processJob(job));
   }
 
+  /** Stop 60D bulk hydration in the browser (clears queue; in-flight symbols may finish). */
+  cancelBulkHydration(): void {
+    this.scanCancelled = true;
+    this.queue.cancelAll();
+    this.emitProgress(false, '60D history loading stopped');
+  }
+
   /** Start bulk hydration — priority symbols hydrate first. */
   startBulkHydration(symbols: string[], options: BulkHydrationOptions = {}): void {
+    this.scanCancelled = false;
     const lookbackDays = options.lookbackDays ?? SIGNAL_INTELLIGENCE_LOOKBACK_DAYS;
     this.autoAnalyze = options.autoAnalyze ?? true;
     this.parallelism = Math.max(1, Math.min(HYDRATION_PARALLEL_MAX, options.parallelism ?? HYDRATION_PARALLEL_SYMBOLS));
@@ -133,6 +142,9 @@ export class BulkHistoryHydrationService {
     let skippedDuringScan = 0;
 
     await this.runPool(symbols, HYDRATION_SCAN_PARALLEL, async sym => {
+      if (this.scanCancelled || this.queue.isStopRequested()) {
+        return;
+      }
       const coverage = await this.fetchCoverage(sym, lookbackDays);
       const signalDates = this.signalDatesForSymbol(sym, lookbackDays);
       const reconciled = reconcileHydrationState(
@@ -174,6 +186,10 @@ export class BulkHistoryHydrationService {
     });
 
     this.skipped += skippedDuringScan;
+    if (this.scanCancelled || this.queue.isStopRequested()) {
+      this.emitProgress(false, '60D history loading stopped');
+      return;
+    }
     this.queue.enqueue(jobs);
     const summaryMessage = jobs.length === 0
       ? `All ${this.totalSymbols} symbols already hydrated — skipped reload (candles + signals in store).`
@@ -199,6 +215,9 @@ export class BulkHistoryHydrationService {
   }
 
   private async processJob(job: HydrationQueueJob): Promise<HydrationJobResult> {
+    if (this.queue.isStopRequested()) {
+      return { symbol: job.symbol, skipped: true, recorded: 0, sessions: 0, loadedDays: 0 };
+    }
     const sym = job.symbol;
     this.hydrationStore.upsert(sym, {
       hydrationStatus: 'LOADING',

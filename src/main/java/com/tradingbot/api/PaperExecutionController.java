@@ -20,8 +20,10 @@ public class PaperExecutionController {
     private final IbkrGatewaySafetyService safetyService;
     private final PaperExecutionResearchService researchService;
     private final PaperExecutionAnalyticsService analyticsService;
+    private final ActivePositionViewService activePositionViewService;
     private final IBKRProperties ibkrProperties;
     private final IBKRClientService ibkrClientService;
+    private final PaperExecutionPolicyService policyService;
 
     @GetMapping("/status")
     public PaperExecutionDtos.ExecutionStatusDto status() {
@@ -42,6 +44,9 @@ public class PaperExecutionController {
                         .reason(safety.reason())
                         .gateway(safety.gateway())
                         .build())
+                .executionPolicyLabel(policyService.executionModeLabel())
+                .simulatedFillsOnly(policyService.isSimulatedModeActive())
+                .autoExecutionBlocked(policyService.isSimulatedModeActive())
                 .build();
     }
 
@@ -68,11 +73,12 @@ public class PaperExecutionController {
                         || r.getStatus() == PaperExecutionStatus.PARTIALLY_FILLED)
                 .map(PaperExecutionDtos::toDto)
                 .toList();
-        List<PaperExecutionDtos.PaperExecutionRecordDto> activePositions = activeEntities.stream()
+        List<PaperExecutionRecord> openPositions = activeEntities.stream()
                 .filter(r -> r.getStatus() == PaperExecutionStatus.OPEN
                         || r.getStatus() == PaperExecutionStatus.FILLED)
-                .map(PaperExecutionDtos::toDto)
                 .toList();
+        List<PaperExecutionDtos.PaperExecutionRecordDto> activePositions =
+                activePositionViewService.enrichActive(openPositions);
         return PaperExecutionDtos.MonitorSnapshotDto.builder()
                 .activeOrders(activeOrders)
                 .activePositions(activePositions)
@@ -83,7 +89,7 @@ public class PaperExecutionController {
 
     @GetMapping("/active")
     public List<PaperExecutionDtos.PaperExecutionRecordDto> active() {
-        return researchService.activeRecords().stream().map(PaperExecutionDtos::toDto).toList();
+        return activePositionViewService.enrichActive(researchService.activeRecords());
     }
 
     @GetMapping("/history")

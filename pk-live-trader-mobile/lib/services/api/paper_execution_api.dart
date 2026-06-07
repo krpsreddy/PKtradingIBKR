@@ -25,6 +25,31 @@ class PaperExecutionApi {
     return PaperMonitorSnapshot.fromJson(r.data ?? {});
   }
 
+  Future<PaperPosition> exitMarket(int positionId) async {
+    final r = await _dio.post<Map<String, dynamic>>(
+      '/api/positions/$positionId/exit-market',
+      options: ApiOptions.slow(),
+    );
+    return PaperPosition.fromJson(r.data ?? {});
+  }
+
+  Future<PaperPosition> exitLimit(int positionId, double limitPrice) async {
+    final r = await _dio.post<Map<String, dynamic>>(
+      '/api/positions/$positionId/exit-limit',
+      data: {'limitPrice': limitPrice},
+      options: ApiOptions.slow(),
+    );
+    return PaperPosition.fromJson(r.data ?? {});
+  }
+
+  Future<PaperPosition> cancelExit(int positionId) async {
+    final r = await _dio.post<Map<String, dynamic>>(
+      '/api/positions/$positionId/exit-cancel',
+      options: ApiOptions.slow(),
+    );
+    return PaperPosition.fromJson(r.data ?? {});
+  }
+
   Future<ExecutionAnalytics> analytics() async {
     final r = await _dio.get<Map<String, dynamic>>(
       '/api/paper-execution/analytics',

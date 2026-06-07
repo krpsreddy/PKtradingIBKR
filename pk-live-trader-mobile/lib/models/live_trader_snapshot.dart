@@ -31,12 +31,18 @@ class PaperStatus {
     required this.ibkrConnected,
     this.safetyAllowed = true,
     this.safetyReason,
+    this.executionPolicyLabel,
+    this.simulatedFillsOnly = false,
+    this.autoExecutionBlocked = false,
   });
 
   final String mode;
   final bool ibkrConnected;
   final bool safetyAllowed;
   final String? safetyReason;
+  final String? executionPolicyLabel;
+  final bool simulatedFillsOnly;
+  final bool autoExecutionBlocked;
 
   factory PaperStatus.fromJson(Map<String, dynamic>? j) {
     if (j == null) {
@@ -48,6 +54,9 @@ class PaperStatus {
       ibkrConnected: j['ibkrConnected'] as bool? ?? false,
       safetyAllowed: safety is Map ? safety['allowed'] as bool? ?? true : true,
       safetyReason: safety is Map ? safety['reason'] as String? : null,
+      executionPolicyLabel: j['executionPolicyLabel'] as String?,
+      simulatedFillsOnly: j['simulatedFillsOnly'] as bool? ?? false,
+      autoExecutionBlocked: j['autoExecutionBlocked'] as bool? ?? false,
     );
   }
 }

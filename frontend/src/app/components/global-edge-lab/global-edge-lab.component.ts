@@ -20,6 +20,16 @@ import {
   HydrationLabRow
 } from '../../ai/services/hydration/symbol-history-hydration.models';
 import { hydrationStatusLabel } from '../../ai/services/hydration/symbol-history-hydration.store';
+import {
+  DailyCandleHydrationService,
+  dailyHydrationStatusLabel
+} from '../../ai/services/hydration/daily-candle-hydration.service';
+import {
+  DailyDiscoveryReadiness,
+  DailyHydrationJob,
+  DailyHydrationRow,
+  DailyHydrationStatusResponse
+} from '../../ai/services/hydration/daily-candle-hydration.models';
 import { SymbolAnalysisQueueService } from '../../ai/services/symbol-analysis-queue.service';
 import { DailyEdgeDiscoveryReport, HeatmapCell } from '../../services/signal-intelligence/edge-discovery/edge-discovery.models';
 import { DailyEdgeDiscoveryReportService } from '../../services/signal-intelligence/edge-discovery/daily-edge-discovery-report.service';
@@ -92,6 +102,13 @@ export class GlobalEdgeLabComponent implements OnInit, OnChanges, OnDestroy {
   autoAnalyzeAfterLoad = true;
   hydrationProgress: BulkHydrationProgress | null = null;
   hydrationRows: HydrationLabRow[] = [];
+  dailyHydrationRows: DailyHydrationRow[] = [];
+  dailyHydrationStatus: DailyHydrationStatusResponse | null = null;
+  dailyHydrationJob: DailyHydrationJob | null = null;
+  dailyReadiness: DailyDiscoveryReadiness | null = null;
+  dailyHydrationLoading = false;
+  dailyBulkMessage: string | null = null;
+  dailySelected = new Set<string>();
   bulkSymbols: string[] = [];
   queueDepth = 0;
   activeTab: EdgeLabTab = 'scanner';
@@ -129,6 +146,9 @@ export class GlobalEdgeLabComponent implements OnInit, OnChanges, OnDestroy {
   private modeSub?: Subscription;
   private hydrationSub?: Subscription;
   private hydrationStoreSub?: Subscription;
+  private dailyHydrationSub?: Subscription;
+  private dailyJobSub?: Subscription;
+  private dailyReadinessSub?: Subscription;
   private queueSub?: Subscription;
 
   constructor(
@@ -144,6 +164,7 @@ export class GlobalEdgeLabComponent implements OnInit, OnChanges, OnDestroy {
     private executionModeService: ExecutionModeService,
     private bulkHydration: BulkHistoryHydrationService,
     private hydrationStore: SymbolHistoryHydrationStore,
+    private dailyCandleHydration: DailyCandleHydrationService,
     private queueService: SymbolAnalysisQueueService,
     private tradingSymbolService: TradingSymbolService,
     private intelligenceOffload: IntelligenceOffloadService,
@@ -208,6 +229,21 @@ export class GlobalEdgeLabComponent implements OnInit, OnChanges, OnDestroy {
       this.cdr.markForCheck();
     });
     this.hydrationStoreSub = this.hydrationStore.revision$.subscribe(() => this.refreshHydrationRows());
+    this.dailyHydrationSub = this.dailyCandleHydration.status$.subscribe((s: DailyHydrationStatusResponse | null) => {
+      this.dailyHydrationStatus = s;
+      this.dailyHydrationLoading = !!s?.hydrationInProgress;
+      this.refreshDailyHydrationRows();
+      this.cdr.markForCheck();
+    });
+    this.dailyJobSub = this.dailyCandleHydration.job$.subscribe((j: DailyHydrationJob | null) => {
+      this.dailyHydrationJob = j;
+      this.dailyHydrationLoading = this.dailyHydrationLoading || j?.status === 'RUNNING' || j?.status === 'PENDING';
+      this.cdr.markForCheck();
+    });
+    this.dailyReadinessSub = this.dailyCandleHydration.readiness$.subscribe((r: DailyDiscoveryReadiness | null) => {
+      this.dailyReadiness = r;
+      this.cdr.markForCheck();
+    });
     this.queueSub = this.queueService.statusMap$.subscribe(() => {
       this.queueDepth = this.queueService.queueLength();
       this.bulkRunning = this.queueDepth > 0;
@@ -215,6 +251,7 @@ export class GlobalEdgeLabComponent implements OnInit, OnChanges, OnDestroy {
     });
     this.hydrationProgress = this.bulkHydration.snapshot();
     void this.resolveBulkSymbols();
+    void this.refreshDailyHydrationAll();
     this.winnerReport = this.winnerDecomposition.refresh(this.lookbackDays, {});
     this.liveRegimeReport = this.liveRegime.refresh(this.lookbackDays, {});
     this.robustnessReport = this.robustnessValidation.refresh(this.lookbackDays, {});
@@ -249,6 +286,9 @@ export class GlobalEdgeLabComponent implements OnInit, OnChanges, OnDestroy {
     this.modeSub?.unsubscribe();
     this.hydrationSub?.unsubscribe();
     this.hydrationStoreSub?.unsubscribe();
+    this.dailyHydrationSub?.unsubscribe();
+    this.dailyJobSub?.unsubscribe();
+    this.dailyReadinessSub?.unsubscribe();
     this.queueSub?.unsubscribe();
   }
 
@@ -372,6 +412,190 @@ export class GlobalEdgeLabComponent implements OnInit, OnChanges, OnDestroy {
     this.bulkHydration.retrySymbol(symbol, this.lookbackDays);
   }
 
+  async loadDailySymbol(symbol: string): Promise<void> {
+    if (this.dailyHydrationLoading && this.dailyHydrationStatus?.loadingSymbol !== symbol.toUpperCase()) {
+      return;
+    }
+    try {
+      await this.dailyCandleHydration.loadSymbol(symbol);
+    } catch {
+      await this.refreshDailyHydrationAll();
+    }
+    this.cdr.markForCheck();
+  }
+
+  dailyStatusLabel(row: DailyHydrationRow): string {
+    const pct = row.targetDays > 0
+      ? Math.min(100, Math.round((100 * row.candleCount) / row.targetDays))
+      : 0;
+    if (row.status === 'READY') {
+      return row.historyComplete ? 'Ready' : `Ready ${pct}%`;
+    }
+    if (row.status === 'PARTIAL' && row.candleCount > 0) {
+      return `Partial ${pct}%`;
+    }
+    return dailyHydrationStatusLabel(row.status);
+  }
+
+  showDailyLoadButton(row: DailyHydrationRow): boolean {
+    return row.status !== 'READY' && row.status !== 'LOADING';
+  }
+
+  dailyLoadDisabled(row: DailyHydrationRow): boolean {
+    if (this.isDailyBulkRunning()) {
+      return true;
+    }
+    const busy = this.dailyHydrationStatus?.hydrationInProgress;
+    const loading = this.dailyHydrationStatus?.loadingSymbol;
+    return !!busy && loading !== row.symbol;
+  }
+
+  dailyLoadLabel(row: DailyHydrationRow): string {
+    if (row.status === 'FAILED' || (row.status === 'PARTIAL' && !row.historyComplete)) {
+      return 'Retry';
+    }
+    return 'Load';
+  }
+
+  isDailySelected(symbol: string): boolean {
+    return this.dailySelected.has(symbol.toUpperCase());
+  }
+
+  toggleDailySelect(symbol: string, event: Event): void {
+    event.stopPropagation();
+    const sym = symbol.toUpperCase();
+    if (this.dailySelected.has(sym)) {
+      this.dailySelected.delete(sym);
+    } else {
+      this.dailySelected.add(sym);
+    }
+    this.cdr.markForCheck();
+  }
+
+  selectDailyPending(): void {
+    for (const row of this.dailyHydrationRows) {
+      if (!row.dailyHistoryReady) {
+        this.dailySelected.add(row.symbol);
+      }
+    }
+    this.cdr.markForCheck();
+  }
+
+  clearDailySelection(): void {
+    this.dailySelected.clear();
+    this.cdr.markForCheck();
+  }
+
+  async loadDailySelected(): Promise<void> {
+    const symbols = [...this.dailySelected];
+    if (!symbols.length) {
+      this.dailyBulkMessage = 'Select at least one symbol (checkboxes in table, or click Select pending)';
+      this.cdr.markForCheck();
+      return;
+    }
+    try {
+      const result = await this.dailyCandleHydration.loadSelected(symbols);
+      this.dailyBulkMessage = result.started
+        ? `Bulk started (${symbols.length} symbols) — ${result.message}`
+        : result.message;
+      if (result.started) {
+        this.dailyHydrationLoading = true;
+      }
+    } catch (e: unknown) {
+      this.dailyBulkMessage = this.formatDailyApiError(e);
+    }
+    this.cdr.markForCheck();
+  }
+
+  async loadAllDailyHistory(): Promise<void> {
+    try {
+      const result = await this.dailyCandleHydration.loadAll();
+      this.dailyBulkMessage = result.started
+        ? `Bulk started — ${result.message}`
+        : result.message;
+      if (result.started) {
+        this.dailyHydrationLoading = true;
+      }
+    } catch (e: unknown) {
+      this.dailyBulkMessage = this.formatDailyApiError(e);
+    }
+    this.cdr.markForCheck();
+  }
+
+  private formatDailyApiError(e: unknown): string {
+    const err = e as { status?: number; message?: string; error?: { message?: string } };
+    if (err?.status === 404) {
+      return 'API not found — restart backend (./start-evolution.sh) after pulling latest code';
+    }
+    return err?.error?.message ?? err?.message ?? 'Daily hydration request failed — check backend on :8180';
+  }
+
+  async cancelDailyBulk(): Promise<void> {
+    await this.stopAllHistoryLoading();
+  }
+
+  isHistoryLoadingActive(): boolean {
+    return this.bulkHydrating
+      || this.isDailyBulkRunning()
+      || !!this.dailyHydrationStatus?.hydrationInProgress;
+  }
+
+  /** Stop 60D and daily bulk loading while the app keeps running. */
+  async stopAllHistoryLoading(): Promise<void> {
+    this.bulkHydration.cancelBulkHydration();
+    try {
+      await this.dailyCandleHydration.cancelBulk();
+      await this.dailyCandleHydration.refreshAll();
+    } catch {
+      // daily cancel may fail if backend idle
+    }
+    this.dailyBulkMessage = 'History loading stopped — current symbol may finish, then queue stops';
+    this.dailyHydrationLoading = false;
+    this.cdr.markForCheck();
+  }
+
+  activeDailyJob(): DailyHydrationJob | null {
+    return this.dailyHydrationJob ?? this.dailyHydrationStatus?.activeJob ?? null;
+  }
+
+  isDailyBulkRunning(): boolean {
+    const j = this.activeDailyJob();
+    return j?.status === 'RUNNING' || j?.status === 'PENDING';
+  }
+
+  dailyLoadedLabel(): string {
+    const r = this.dailyReadiness;
+    if (r) {
+      return `${r.symbolsReady} / ${r.totalSymbols} symbols`;
+    }
+    const s = this.dailyHydrationStatus;
+    return s ? `${s.symbolsReady} / ${s.watchlistSize} symbols` : '—';
+  }
+
+  dailyCurrentLabel(): string | null {
+    const j = this.activeDailyJob();
+    if (!j?.currentSymbol) return null;
+    return `${j.currentSymbol} (${j.currentSymbolCandleCount} / ${j.targetTradingDays} days)`;
+  }
+
+  private async refreshDailyHydrationAll(): Promise<void> {
+    try {
+      await this.dailyCandleHydration.refreshAll();
+    } catch {
+      this.dailyHydrationStatus = null;
+      this.refreshDailyHydrationRows();
+      this.cdr.markForCheck();
+    }
+  }
+
+  private refreshDailyHydrationRows(): void {
+    if (!this.bulkSymbols.length) {
+      this.dailyHydrationRows = [];
+      return;
+    }
+    this.dailyHydrationRows = this.dailyCandleHydration.buildLabRows(this.bulkSymbols);
+  }
+
   toggleAutoAnalyze(): void {
     this.autoAnalyzeAfterLoad = !this.autoAnalyzeAfterLoad;
     this.cdr.markForCheck();
@@ -422,6 +646,7 @@ export class GlobalEdgeLabComponent implements OnInit, OnChanges, OnDestroy {
     this.syncBulkSymbolsFromInput();
     if (this.bulkSymbols.length) {
       this.refreshHydrationRows();
+      void this.refreshDailyHydrationAll();
       return;
     }
 
@@ -437,6 +662,7 @@ export class GlobalEdgeLabComponent implements OnInit, OnChanges, OnDestroy {
     } finally {
       this.symbolsLoading = false;
       this.refreshHydrationRows();
+      void this.refreshDailyHydrationAll();
       this.cdr.markForCheck();
     }
   }

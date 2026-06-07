@@ -25,8 +25,10 @@ public class BrokerProfileCatalog {
     );
 
     private final Map<String, BrokerProfile> profiles = new LinkedHashMap<>();
+    private final IBKRProperties properties;
 
     public BrokerProfileCatalog(IBKRProperties properties) {
+        this.properties = properties;
         int baseId = IbkrClientIdResolver.baseClientId(properties);
         profiles.put("paper", new BrokerProfile(
                 "paper",
@@ -107,9 +109,23 @@ public class BrokerProfileCatalog {
      * else catalog default (TWS paper).
      */
     public BrokerProfile resolveStartupProfile(Optional<String> persistedProfileId) {
+        Optional<BrokerProfile> configured = profileForPort(properties.getPort())
+                .filter(p -> isPortListening(p.host(), p.port()));
+        if (configured.isPresent()) {
+            BrokerProfile profile = configured.get();
+            if (persistedProfileId.isPresent() && !persistedProfileId.get().equals(profile.id())) {
+                log.info(
+                        "ibkr.port={} selects profile '{}' over saved '{}'",
+                        properties.getPort(), profile.id(), persistedProfileId.get()
+                );
+            }
+            warnIfDualBrokerProcesses(profile);
+            return profile;
+        }
         if (persistedProfileId.isPresent()) {
             BrokerProfile saved = profiles.get(persistedProfileId.get());
             if (saved != null && isPortListening(saved.host(), saved.port())) {
+                warnIfDualBrokerProcesses(saved);
                 return saved;
             }
             if (saved != null) {
@@ -131,6 +147,18 @@ public class BrokerProfileCatalog {
     }
 
     public Optional<BrokerProfile> detectListeningProfile() {
+        int configuredPort = properties.getPort();
+        Optional<BrokerProfile> configured = profileForPort(configuredPort)
+                .filter(p -> isPortListening(p.host(), p.port()));
+        if (configured.isPresent()) {
+            BrokerProfile profile = configured.get();
+            log.info(
+                    "Using configured ibkr.port={} on {}:{} → profile '{}'",
+                    configuredPort, profile.host(), profile.port(), profile.id()
+            );
+            warnIfDualBrokerProcesses(profile);
+            return configured;
+        }
         for (String id : STARTUP_PROBE_ORDER) {
             BrokerProfile profile = profiles.get(id);
             if (profile != null && isPortListening(profile.host(), profile.port())) {
@@ -138,10 +166,37 @@ public class BrokerProfileCatalog {
                         "Auto-detected IBKR API on {}:{} → profile '{}'",
                         profile.host(), profile.port(), profile.id()
                 );
+                warnIfDualBrokerProcesses(profile);
                 return Optional.of(profile);
             }
         }
         return Optional.empty();
+    }
+
+    private void warnIfDualBrokerProcesses(BrokerProfile chosen) {
+        for (BrokerProfile other : profiles.values()) {
+            if (other.id().equals(chosen.id())) {
+                continue;
+            }
+            if (other.mode() != chosen.mode()) {
+                continue;
+            }
+            if (isPortListening(other.host(), other.port())) {
+                log.warn(
+                        "IBKR {} is listening on {}:{} while backend uses {}:{} — two logins with the same "
+                                + "credentials cause historical error 162 ('different IP'). Close the unused "
+                                + "TWS/Gateway or align data/broker-last-profile.txt with the one you keep open.",
+                        other.id(), other.host(), other.port(),
+                        chosen.id(), chosen.host(), chosen.port()
+                );
+            }
+        }
+    }
+
+    private Optional<BrokerProfile> profileForPort(int port) {
+        return profiles.values().stream()
+                .filter(p -> p.port() == port)
+                .findFirst();
     }
 
     static boolean isPortListening(String host, int port) {

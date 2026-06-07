@@ -11,7 +11,9 @@ import java.time.Instant;
 @Table(name = "execution_telemetry", indexes = {
         @Index(name = "idx_exec_telemetry_symbol", columnList = "symbol"),
         @Index(name = "idx_exec_telemetry_regime", columnList = "regime"),
-        @Index(name = "idx_exec_telemetry_opened", columnList = "opened_at")
+        @Index(name = "idx_exec_telemetry_opened", columnList = "opened_at"),
+        @Index(name = "idx_exec_telemetry_closed", columnList = "closed_at"),
+        @Index(name = "idx_exec_telemetry_paper_exec", columnList = "paper_execution_id")
 })
 @Getter
 @Setter

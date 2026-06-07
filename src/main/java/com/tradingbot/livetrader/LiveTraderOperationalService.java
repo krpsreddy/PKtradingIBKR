@@ -17,6 +17,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
 
 @Service
 @RequiredArgsConstructor
@@ -35,9 +36,21 @@ public class LiveTraderOperationalService {
     private final LiveStreamProperties streamProperties;
     private final SubscriptionManagerService subscriptionManager;
 
+    private final AtomicLong cachedTelemetryCount = new AtomicLong(-1);
+    private volatile long cachedTelemetryCountMs;
+
     public LiveTraderDtos.OperationalMonitorDto monitor() {
-        liveScannerService.ensureFresh(5_000);
-        var scanner = liveScannerService.currentSnapshot();
+        return monitorUsingScanner(liveScannerService.currentSnapshot());
+    }
+
+    /** Phase 231 — ops for dashboard publisher (no scanner refresh). */
+    public LiveTraderDtos.OperationalMonitorDto monitorFromCache() {
+        return monitorUsingScanner(liveScannerService.peekSnapshot());
+    }
+
+    private LiveTraderDtos.OperationalMonitorDto monitorUsingScanner(
+            com.tradingbot.intelligence.snapshot.dto.IntelligenceSnapshotDtos.ScannerSnapshotDto scanner
+    ) {
         long age = System.currentTimeMillis() - scanner.generatedAt();
         var broker = brokerConnectionManager.status();
 
@@ -84,7 +97,7 @@ public class LiveTraderOperationalService {
                 runtimeState.isKillSwitchActive(),
                 liveScannerService.generation(),
                 age,
-                (int) telemetryRepository.count(),
+                cachedTelemetryCount(),
                 paperResearchService.activeRecords().size(),
                 runtimeState.getExecutionMode().name(),
                 broker.latencyMs(),
@@ -103,5 +116,21 @@ public class LiveTraderOperationalService {
                 verifiedStreamRegistry.streamHealthScore(),
                 readinessGate.phase().name()
         );
+    }
+
+    private int cachedTelemetryCount() {
+        long now = System.currentTimeMillis();
+        if (now - cachedTelemetryCountMs < 120_000 && cachedTelemetryCount.get() >= 0) {
+            return (int) Math.min(Integer.MAX_VALUE, cachedTelemetryCount.get());
+        }
+        try {
+            int count = (int) Math.min(Integer.MAX_VALUE, telemetryRepository.count());
+            cachedTelemetryCount.set(count);
+            cachedTelemetryCountMs = now;
+            return count;
+        } catch (RuntimeException ex) {
+            long prev = cachedTelemetryCount.get();
+            return prev >= 0 ? (int) Math.min(Integer.MAX_VALUE, prev) : 0;
+        }
     }
 }

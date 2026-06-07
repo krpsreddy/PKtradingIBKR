@@ -120,7 +120,7 @@
     <app-execution-state-banner [activeState]="executionState"></app-execution-state-banner>
   }
 
-  @if (workspaceMode.isExecution() && (!replayIsolation.isolated() || replayLabTab === 'replay')) {
+  @if (replayIsolation.isolated() ? replayLabTab === 'replay' : workspaceMode.isExecution()) {
   <div class="workspace-body" [class.sidebar-collapsed]="sidebarCollapsed || replayIsolation.isolated()"
        [class.replay-lab-body]="replayIsolation.isolated()"
        [style.gridTemplateColumns]="(sidebarCollapsed || replayIsolation.isolated()) ? (replayIsolation.isolated() ? 'minmax(0, 1fr) 280px' : null) : 'minmax(0, 1fr) ' + sidebarWidth + 'px'">
@@ -142,7 +142,10 @@
         }
         @if (chartMode === 'REPLAY') {
           <div class="replay-controls">
-            <button type="button" class="toolbar-btn" [class.active]="replayPlaying" (click)="replayPlaying ? replayPause() : replayPlay()">
+            @if (replaySessionIdle()) {
+              <button type="button" class="toolbar-btn load-session-btn" (click)="loadHistoricalReplay()">Load session</button>
+            }
+            <button type="button" class="toolbar-btn" [class.active]="replayPlaying" (click)="replayPlaying ? replayPause() : replayPlay()" [disabled]="replaySessionIdle()">
               {{ replayPlaying ? 'Pause' : 'Play' }}
             </button>
             @if (replayViewportState && !replayViewportState.autoFollowReplay) {
@@ -186,6 +189,14 @@
             (switchTo)="onSwitchToBestSetup($event)"
             (dismiss)="dismissBestSetupCta()">
           </app-best-setup-cta>
+        }
+        @if (replaySessionIdle()) {
+          <div class="chart-idle-prompt">
+            <p>Replay Lab opens with <strong>no background API calls</strong>.</p>
+            <p>Click <strong>Load session</strong> in the toolbar to fetch candles for {{ selectedSymbol }}.</p>
+            <button type="button" class="chart-idle-btn" (click)="loadHistoricalReplay()">Load session</button>
+            <button type="button" class="chart-idle-link" (click)="syncReplayLabWatchlist()">Sync watchlist from server</button>
+          </div>
         }
         @if (chartLoading) {
           <div class="chart-loading"><div class="spinner"></div><span>{{ loadingMessage }}</span></div>
@@ -422,7 +433,7 @@
   </div>
   }
 
-  @if (workspaceMode.isReview() && (!replayIsolation.isolated() || replayLabTab === 'review')) {
+  @if (replayIsolation.isolated() ? replayLabTab === 'review' : workspaceMode.isReview()) {
     <app-review-workspace
       [symbol]="selectedSymbol"
       [watchlist]="watchlistSymbolNames"

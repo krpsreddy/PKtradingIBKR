@@ -1,5 +1,5 @@
 import { Injectable, NgZone, OnDestroy } from '@angular/core';
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, Observable } from 'rxjs';
 import {
   DEFAULT_SCAN_RATE_MS,
   RuntimeScanControlState,
@@ -14,8 +14,8 @@ const STORAGE_KEY = 'pk-runtime-scan-control';
 
 @Injectable({ providedIn: 'root' })
 export class RuntimeScanControlService implements OnDestroy {
-  private readonly stateSubject = new BehaviorSubject<RuntimeScanControlState>(this.load());
-  readonly state$ = this.stateSubject.asObservable();
+  private readonly stateSubject: BehaviorSubject<RuntimeScanControlState>;
+  readonly state$: Observable<RuntimeScanControlState>;
 
   private scheduleTimer: ReturnType<typeof setInterval> | null = null;
   private manualSessionKey: string | null = null;
@@ -28,6 +28,9 @@ export class RuntimeScanControlService implements OnDestroy {
     private telemetry: RuntimeScanTelemetryService,
     private researchMode: ResearchModeService
   ) {
+    // load() uses researchMode — must run after DI, not in a field initializer.
+    this.stateSubject = new BehaviorSubject<RuntimeScanControlState>(this.load());
+    this.state$ = this.stateSubject.asObservable();
     this.zone.runOutsideAngular(() => {
       this.scheduleTimer = setInterval(() => this.evaluateAutoSchedule(), 30_000);
     });

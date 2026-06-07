@@ -303,6 +303,64 @@ public final class LiveTraderDtos {
         }
     }
 
+    /** Phase 232 — qualified symbol row for execution readiness diagnostics. */
+    public record QualifiedOpportunityReadinessDto(
+            String symbol,
+            int rank,
+            int conviction,
+            int persistence,
+            String action,
+            String executionState
+    ) {}
+
+    /** Phase 235 — symbol missed mobile top ranking despite valid regime. */
+    public record MissedOpportunityMobileDto(
+            String symbol,
+            String regime,
+            String lifecycle,
+            int scannerScore,
+            int finalRank,
+            int scannerRank,
+            String rejectionReason,
+            List<String> rejectionReasons
+    ) {}
+
+    /** Phase 233 — active slot summary for Monitor (why queue is blocked). */
+    public record CurrentPositionSlotDto(
+            String symbol,
+            String regime,
+            java.math.BigDecimal entryPrice,
+            java.math.BigDecimal fillPrice,
+            java.math.BigDecimal currentPrice,
+            java.math.BigDecimal unrealizedPnL,
+            java.math.BigDecimal unrealizedPnLPercent,
+            int daysOpen,
+            long entryTimestampMs,
+            String entryPriceSource,
+            boolean telegramEntryAlertSent,
+            String executionSource,
+            String orderStatus,
+            String brokerOrderId,
+            String brokerPermId,
+            java.math.BigDecimal limitPrice,
+            long submittedTimeMs,
+            long filledTimeMs
+    ) {}
+
+    /** Phase 232 — operational execution diagnostics (why auto paper did or did not fire). */
+    public record ExecutionReadinessSnapshot(
+            boolean ready,
+            boolean paperEnabled,
+            boolean liveEnabled,
+            int qualifiedOpportunityCount,
+            List<String> blockingReasons,
+            List<String> passedChecks,
+            List<QualifiedOpportunityReadinessDto> qualifiedOpportunities,
+            long lastEvaluationTime,
+            long nextEvaluationTime,
+            boolean simulatedFillsOnly
+    ) {}
+
     /** Phase 216 — tick-verified stream health (realtimeUsed = verified ticks only). */
     public record StreamStateDto(
             boolean dynamicEnabled,

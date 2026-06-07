@@ -7,7 +7,10 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "trading_signals")
+@Table(name = "trading_signals", indexes = {
+        @Index(name = "idx_trading_signals_symbol_ts", columnList = "symbol, timestamp"),
+        @Index(name = "idx_trading_signals_ts", columnList = "timestamp")
+})
 @Getter
 @Setter
 @NoArgsConstructor

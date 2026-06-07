@@ -2,6 +2,7 @@ package com.tradingbot.config;
 
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.NestedConfigurationProperty;
 
 import java.util.LinkedHashSet;
 import java.util.Set;
@@ -9,7 +10,13 @@ import java.util.Set;
 @Data
 @ConfigurationProperties(prefix = "paper-execution")
 public class PaperExecutionProperties {
-    private boolean researchEnabled = false;
+
+    @NestedConfigurationProperty
+    private Research research = new Research();
+
+    public boolean isResearchEnabled() {
+        return research != null && research.isEnabled();
+    }
     private int fixedQuantity = 1;
     private String orderType = "MKT";
     private int dedupeMinutes = 30;
@@ -17,6 +24,9 @@ public class PaperExecutionProperties {
     /** Phase 210 — adaptive limit + fill simulation (no IBKR placement when simulated-only). */
     private boolean intelligenceEnabled = false;
     private boolean simulatedFillsOnly = false;
+
+    /** Phase 239 — block auto re-entry after manual exit (minutes). */
+    private int manualExitCooldownMinutes = 30;
 
     private Set<String> qualifiedRegimes = new LinkedHashSet<>(Set.of(
             "EARLY_EXPANSION",
@@ -33,4 +43,9 @@ public class PaperExecutionProperties {
             "FAILED_EXPANSION",
             "DEGRADING"
     ));
+
+    @Data
+    public static class Research {
+        private boolean enabled = false;
+    }
 }

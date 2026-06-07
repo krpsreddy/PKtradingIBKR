@@ -42,7 +42,7 @@ public class ExecutionTelemetryService {
                 .lifecycle(opp.tradeLifecycle())
                 .executionQuality(opp.executionQuality())
                 .entryReason(entryReason)
-                .entryPrice(paper.getEntryPrice() != null ? paper.getEntryPrice() : paper.getFillPrice())
+                .entryPrice(paper.getFillPrice() != null ? paper.getFillPrice() : paper.getEntryPrice())
                 .stopPrice(parsePrice(opp.stopLabel()))
                 .targetPrice(parsePrice(opp.targetLabel()))
                 .marketRegime(opp.regime())

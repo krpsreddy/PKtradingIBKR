@@ -545,14 +545,34 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy {
     this.selectedSymbol = (this.watchlistStore.getSelectedSymbol() || 'NVDA').toUpperCase();
     this.bestSetupCtaDismissed = sessionStorage.getItem('bestSetupCtaDismissed') === '1';
     this.migrateLegacyCustomSymbols();
-    if (this.workspaceMode.isReview()) {
-      this.ensureReviewAnalytics();
+    if (this.replayIsolation.isolated()) {
+      if (this.replayLabTab === 'replay') {
+        this.workspaceMode.setMode('execution');
+        this.chartMode = 'REPLAY';
+      } else if (this.replayLabTab === 'review') {
+        this.workspaceMode.setMode('review');
+      }
     }
-    this.loadCognition();
+    const isolatedReplay = this.replayIsolation.isolated();
+    if (!isolatedReplay) {
+      if (this.workspaceMode.isReview()) {
+        this.ensureReviewAnalytics();
+      }
+      this.loadCognition();
+    } else if (this.replayLabTab === 'review') {
+      if (this.workspaceMode.isReview()) {
+        this.ensureReviewAnalytics();
+      }
+      this.loadCognition();
+    }
     this.dashboardStore.setSelectedSymbol(this.selectedSymbol);
     this.dashboardStore.setChartMode(this.chartMode);
     this.dashboardStore.setMiniMode(this.miniMode);
-    this.dashboardOrchestrator.start();
+    if (isolatedReplay) {
+      this.dashboardOrchestrator.startReplayLabMinimal(this.selectedSymbol);
+    } else {
+      this.dashboardOrchestrator.start();
+    }
     if (this.researchMode.allowsLiveRuntime() && !this.replayIsolation.isolated()) {
       this.paperResearchHook.connect();
       this.rtExecution.enriched$.pipe(takeUntil(this.destroy$)).subscribe(items => {
@@ -570,8 +590,10 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy {
       this.chartReady = true;
       this.replayService.setMode('REPLAY');
       this.replayDate = lastTradingDayIso();
-      this.dashboardOrchestrator.requestOnDemandEnrich([this.selectedSymbol]);
-      this.loadHistoricalReplay();
+      if (!this.replayIsolation.isolated()) {
+        this.dashboardOrchestrator.requestOnDemandEnrich([this.selectedSymbol]);
+        this.loadHistoricalReplay();
+      }
     } else {
       this.activateSymbol(this.selectedSymbol, false);
       this.replayService.setMode(this.chartMode);
@@ -911,6 +933,16 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy {
     void this.router.navigate(['/autonomous-discovery']);
   }
 
+  /** Replay Lab (research): load replay only on user click — avoids blocking the browser on open. */
+  replaySessionIdle(): boolean {
+    return (
+      this.replayIsolation.isolated() &&
+      this.chartMode === 'REPLAY' &&
+      !this.replayLoading &&
+      !(this.replayHistory?.sessionCandles?.length)
+    );
+  }
+
   onReplayLabTabChange(tab: ReplayLabTab): void {
     this.replayLabTab = tab;
     if (tab === 'replay') {
@@ -986,9 +1018,15 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy {
       ?? this.replayDecisionRows[this.replayDecisionRows.length - 1];
   }
 
+  /** Optional — pulls /symbols from backend (not run on Replay Lab open). */
+  syncReplayLabWatchlist(): void {
+    this.dashboardOrchestrator.refreshWatchlistFromServer();
+  }
+
   openReviewWorkspace(tab: ReviewTabId = 'intelligence'): void {
     if (this.replayIsolation.isolated()) {
       this.replayLabTab = 'review';
+      this.loadCognition();
     }
     this.reviewTab = tab;
     this.workspaceMode.openReview(tab);
@@ -2339,6 +2377,9 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy {
       }
       this.replayViewportUx.onReplaySessionStart(this.selectedSymbol, history.replayDate, cursor);
       this.replayWorkstationUx.onSessionLoadComplete(ws.displayMode === 'REVIEW', this.replayPlaying);
+      if (this.replayIsolation.isolated()) {
+        this.loadCognition();
+      }
       this.refreshReplayUxBreadcrumb();
       const snapLabel = jumpKind
         ? jumpKind.replace(/_/g, ' ').toLowerCase()
@@ -2637,11 +2678,21 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy {
       this.chartReady = true;
       this.chartMode = 'REPLAY';
       this.replayService.setMode('REPLAY');
-      this.dashboardOrchestrator.requestOnDemandEnrich([sym]);
-      this.dashboardOrchestrator.requestActiveSymbolRefresh();
-      if (fromUserClick || !this.replayHistory) {
-        this.replayDate = lastTradingDayIso();
-        this.loadHistoricalReplay();
+      if (this.replayIsolation.isolated()) {
+        if (fromUserClick) {
+          this.replayHistory = null;
+          this.replayService.setHistory(null);
+          this.replayDate = lastTradingDayIso();
+          this.replayError = null;
+          this.candles = [];
+        }
+      } else {
+        this.dashboardOrchestrator.requestOnDemandEnrich([sym]);
+        this.dashboardOrchestrator.requestActiveSymbolRefresh();
+        if (fromUserClick || !this.replayHistory) {
+          this.replayDate = lastTradingDayIso();
+          this.loadHistoricalReplay();
+        }
       }
       this.cdr.markForCheck();
       return;

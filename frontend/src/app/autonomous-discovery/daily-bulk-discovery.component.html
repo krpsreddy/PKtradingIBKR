@@ -1,0 +1,97 @@
+<section class="hbd daily-hbd" [class.bearish]="isBearish">
+  <h2 class="panel-title">{{ panelTitle }}</h2>
+  <p class="focus">1Y daily candles · explainable regimes · separate from 5m discovery</p>
+  <div class="hbd-toolbar">
+    <div class="lookback">
+      @for (d of lookbackOptions; track d) {
+        <button type="button" class="lb" [class.on]="lookbackDays === d" (click)="setLookback(d)">{{ d }}d</button>
+      }
+    </div>
+    <button type="button" class="refresh" (click)="refresh()" [disabled]="loading">
+      {{ loading ? 'Mining daily…' : 'Refresh daily discovery' }}
+    </button>
+  </div>
+
+  @if (error) {
+    <p class="warn">{{ error }}</p>
+  }
+
+  @if (report; as r) {
+    <p class="meta">{{ r.meta.sampleCount }} regime-day samples · {{ r.meta.disclaimer }}</p>
+
+    @if (r.insights.length) {
+      <div class="insights">
+        @for (line of r.insights; track line) {
+          <p>{{ line }}</p>
+        }
+      </div>
+    }
+
+    <div class="grid-2">
+      <div class="card">
+        <h3>Top daily discoveries</h3>
+        @for (t of r.topDiscoveries; track t.regime) {
+          <div class="row-line">
+            <span class="name">{{ t.regime }}</span>
+            <span class="badge" [class]="confidenceClass(t.discoveryConfidence)">
+              {{ t.expectancyLabel }} · {{ t.discoveryConfidence }}
+            </span>
+            <span class="muted">n={{ t.sampleCount }} · WR {{ formatPct(t.winRate) }} · hold {{ t.avgHoldDays }}d</span>
+          </div>
+          <div class="explain-panel">
+            <p class="explain-title">Conditions</p>
+            <ul>
+              @for (c of t.conditions; track c) {
+                <li>{{ c }}</li>
+              }
+            </ul>
+            <p class="muted">Historical: Win rate {{ formatPct(t.winRate) }} · Avg hold {{ t.avgHoldDays }} days</p>
+          </div>
+        }
+      </div>
+
+      <div class="card">
+        <h3>Regime families</h3>
+        @for (f of r.regimeFamilies; track f.family) {
+          <div class="row-line">
+            <span class="name">{{ f.family }}</span>
+            <span class="muted">n={{ f.sampleCount }} · WR {{ formatPct(f.winRate) }} · hold {{ f.avgHoldDays }}d</span>
+          </div>
+        }
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <h3>RS leaders</h3>
+        @for (l of r.rsLeaders; track l.symbol) {
+          <div class="row-line">
+            <span class="name">{{ l.symbol }}</span>
+            <span class="muted">RS {{ l.rsVsSpy }}% · score {{ l.trendScore }} · {{ l.regime }}</span>
+          </div>
+        }
+      </div>
+      <div class="card">
+        <h3>Sector DNA</h3>
+        @for (s of r.sectorDna; track s.sector) {
+          <div class="row-line">
+            <span class="name">{{ s.sector }}</span>
+            <span class="muted">n={{ s.sampleCount }} · WR {{ formatPct(s.avgWinRate) }} · {{ s.dominantRegime }}</span>
+          </div>
+        }
+      </div>
+    </div>
+
+    @if (r.failureClusters.length) {
+      <div class="card">
+        <h3>Failure clusters</h3>
+        @for (f of r.failureClusters; track f.clusterKey) {
+          <div class="row-line">
+            <span class="name">{{ f.clusterKey }}</span>
+            <span class="muted">n={{ f.frequency }} · {{ f.dominantRegime }}</span>
+          </div>
+        }
+      </div>
+    }
+  }
+</section>

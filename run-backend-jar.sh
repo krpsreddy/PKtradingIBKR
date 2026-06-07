@@ -21,7 +21,7 @@ pkill -f "com.tradingbot.TradingBotApplication" 2>/dev/null || true
 sleep 1
 lsof -t -i:8180 2>/dev/null | xargs kill -9 2>/dev/null || true
 
-export SPRING_PROFILES_ACTIVE=evolution
+export SPRING_PROFILES_ACTIVE=evolution,remote
 export PK_APP_VARIANT=evolution
 export IBKR_PORT="${IBKR_PORT:-7497}"
 

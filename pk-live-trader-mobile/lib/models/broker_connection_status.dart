@@ -1,4 +1,5 @@
 import 'broker_profile.dart';
+import 'operational_monitor.dart';
 
 class BrokerConnectionStatus {
   const BrokerConnectionStatus({
@@ -55,4 +56,26 @@ class BrokerConnectionStatus {
         message: j['message'] as String?,
         updatedAt: (j['updatedAt'] as num?)?.toInt() ?? 0,
       );
+
+  /// When `/api/broker/status` is unreachable, use mobile dashboard integrity snapshot.
+  factory BrokerConnectionStatus.fromOperationalMonitor(OperationalMonitor ops) {
+    final phase = ops.ibkrPhase.isNotEmpty ? ops.ibkrPhase : 'DISCONNECTED';
+    return BrokerConnectionStatus(
+      status: phase,
+      phase: phase,
+      mode: ops.executionMode,
+      profile: 'Evolution',
+      profileId: '',
+      host: '',
+      port: 0,
+      clientId: 0,
+      connected: ops.ibkrConnected,
+      ready: ops.ibkrReady,
+      streaming: ops.ibkrStreaming,
+      latencyMs: ops.brokerLatencyMs,
+      subscriptionCount: ops.verifiedActiveStreams,
+      message: 'From dashboard (broker API unavailable)',
+      updatedAt: DateTime.now().millisecondsSinceEpoch,
+    );
+  }
 }

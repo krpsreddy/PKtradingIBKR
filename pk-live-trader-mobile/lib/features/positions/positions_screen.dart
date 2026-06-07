@@ -21,9 +21,12 @@ class PositionsScreen extends ConsumerWidget {
       return null;
     }
 
-    return ListView(
-      padding: const EdgeInsets.all(12),
-      children: [
+    return RefreshIndicator(
+      onRefresh: () => ref.read(liveTerminalProvider.notifier).refreshNow(),
+      child: ListView(
+        padding: const EdgeInsets.all(12),
+        physics: const AlwaysScrollableScrollPhysics(),
+        children: [
         const Text('ACTIVE POSITIONS', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: PkTheme.muted, letterSpacing: 1.2)),
         const SizedBox(height: 8),
         if (positions.isEmpty)
@@ -40,7 +43,8 @@ class PositionsScreen extends ConsumerWidget {
                 child: Text(a, style: const TextStyle(fontSize: 12, color: PkTheme.orange)),
               )),
         ],
-      ],
+        ],
+      ),
     );
   }
 }

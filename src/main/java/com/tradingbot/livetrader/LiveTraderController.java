@@ -4,6 +4,7 @@ import com.tradingbot.intelligence.situational.MarketHeartbeatService;
 import com.tradingbot.livetrader.execution.ExecutionSafetyService;
 import com.tradingbot.ibkr.stream.DynamicLiveStreamOrchestrator;
 import com.tradingbot.livetrader.portfolio.PortfolioOrchestrationService;
+import com.tradingbot.livetrader.readiness.ExecutionReadinessService;
 import com.tradingbot.paper.PaperExecutionMode;
 import com.tradingbot.paper.PaperExecutionStateService;
 import com.tradingbot.runtime.RuntimeExecutionSafetyGuard;
@@ -25,6 +26,7 @@ public class LiveTraderController {
     private final MarketHeartbeatService marketHeartbeatService;
     private final DynamicLiveStreamOrchestrator streamOrchestrator;
     private final RuntimeExecutionSafetyGuard runtimeSafetyGuard;
+    private final ExecutionReadinessService executionReadinessService;
 
     @GetMapping("/stream-state")
     public LiveTraderDtos.StreamStateDto streamState() {
@@ -33,7 +35,7 @@ public class LiveTraderController {
 
     @GetMapping("/tier1")
     public LiveTraderDtos.Tier1SnapshotDto tier1() {
-        return snapshotService.tier1();
+        return snapshotService.tier1FromCache();
     }
 
     /** Phase 187 — live scanner rankings for mobile (realtime-first, no analytics DB). */
@@ -88,6 +90,12 @@ public class LiveTraderController {
     @GetMapping("/ops")
     public LiveTraderDtos.OperationalMonitorDto ops() {
         return operationalService.monitor();
+    }
+
+    /** Phase 232 — why auto paper did or did not execute (all gates visible). */
+    @GetMapping("/execution-readiness")
+    public LiveTraderDtos.ExecutionReadinessSnapshot executionReadiness() {
+        return executionReadinessService.evaluate();
     }
 
     /** Phase 189 — portfolio orchestration state (active / queue / suppressed / replacement). */

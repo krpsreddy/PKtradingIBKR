@@ -49,7 +49,7 @@ Phone Flutter app → `http://<laptop-ip>:8180` (or Tailscale).
 1. **Java 21**
 2. **PostgreSQL** (`trading_signals`)
 3. **IBKR Gateway** (API on; paper **4002** → `IBKR_PORT=4002 ./run-production.sh`)
-4. **Config**: `application-local.properties` + env (Telegram, DB password)
+4. **Config**: `config/application-local.properties` (bundled by `package-windows-bundle.sh` from Mac)
 5. **IB API JAR** is inside the fat JAR (`lib/TwsApi.jar` at build time)
 
 ## Copy to another laptop (minimal)
@@ -63,6 +63,38 @@ Copy these from the repo after `./build-production.sh`:
 - Optional: `frontend/dist/` if you want research UI
 
 Install Java 21 + Postgres + Gateway on the target machine. Run `./run-backend-jar.sh`.
+
+### Windows (old laptop)
+
+**One ZIP from Mac (recommended):**
+
+```bash
+./scripts/package-windows-bundle.sh
+# Copy dist/pk-windows-production.zip to laptop → extract to F:\StartTradingApp
+```
+
+Double-click **`Start-PK-Trading.bat`**. Do not run `.ps1` from Git Bash.
+
+**Or build on laptop:**
+
+```powershell
+Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+cd F:\StartTradingApp
+.\build-production.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\run-production.ps1
+```
+
+| Script | Use |
+|--------|-----|
+| `build-production.ps1` | Build JAR + frontend once |
+| `run-production.ps1` | Start backend + web UI |
+| `run-backend-jar.ps1` | Backend JAR only (mobile) |
+| `Start-PK-Trading.bat` | Double-click full stack |
+| `Start-PK-Backend-Only.bat` | Double-click API only |
+| `View-Logs.bat` | Live tail of backend log |
+| `stop-backends.ps1` | Stop Java on 8180/8080/4300 |
+
+Logs: `logs\evolution-runtime.log`, `logs\frontend-prod.log`
 
 ## Dev vs production scripts
 

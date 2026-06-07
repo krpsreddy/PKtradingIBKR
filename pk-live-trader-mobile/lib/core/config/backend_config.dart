@@ -4,49 +4,45 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../services/api/dio_client.dart';
 import 'app_config.dart';
 import 'backend_endpoint_resolver.dart';
-import 'runtime_config.dart';
+import 'backend_link_mode.dart';
 
-const _prefRemote = 'pk_backend_use_remote';
+const _prefLinkMode = 'pk_backend_link_mode';
+const _prefRemoteLegacy = 'pk_backend_use_remote';
+const _prefManualApiBase = 'pk_backend_manual_api_base';
 
 class BackendConfigState {
   const BackendConfigState({
-    required this.useRemote,
+    required this.linkMode,
     required this.apiBase,
     this.ready = true,
     this.switching = false,
     this.lastError,
-    this.viaTailscaleFallback = false,
   });
 
-  final bool useRemote;
+  final BackendLinkMode linkMode;
   final String apiBase;
   final bool ready;
   final bool switching;
   final String? lastError;
-  final bool viaTailscaleFallback;
 
-  String get modeLabel {
-    if (useRemote) return 'Remote';
-    if (viaTailscaleFallback) return 'Local·TS';
-    return 'Local';
-  }
+  String get modeLabel => linkMode.label;
+
+  String get addressLabel => AppConfig.hostPortLabel(apiBase);
 
   BackendConfigState copyWith({
-    bool? useRemote,
+    BackendLinkMode? linkMode,
     String? apiBase,
     bool? ready,
     bool? switching,
     String? lastError,
-    bool? viaTailscaleFallback,
     bool clearError = false,
   }) =>
       BackendConfigState(
-        useRemote: useRemote ?? this.useRemote,
+        linkMode: linkMode ?? this.linkMode,
         apiBase: apiBase ?? this.apiBase,
         ready: ready ?? this.ready,
         switching: switching ?? this.switching,
         lastError: clearError ? null : (lastError ?? this.lastError),
-        viaTailscaleFallback: viaTailscaleFallback ?? this.viaTailscaleFallback,
       );
 }
 
@@ -55,7 +51,7 @@ class BackendConfigNotifier extends Notifier<BackendConfigState> {
   BackendConfigState build() {
     Future.microtask(_loadFromPrefs);
     return BackendConfigState(
-      useRemote: false,
+      linkMode: BackendLinkMode.localMac,
       apiBase: AppConfig.defaultLocalBase,
       ready: false,
     );
@@ -63,45 +59,77 @@ class BackendConfigNotifier extends Notifier<BackendConfigState> {
 
   Future<void> _loadFromPrefs() async {
     final prefs = await SharedPreferences.getInstance();
-    final remote = prefs.getBool(_prefRemote) ?? false;
-    final resolved = await resolveReachableEndpoint(preferRemote: remote);
-    if (resolved != null) {
-      _applyResolved(resolved);
-    } else {
-      _applyResolved(ResolveResult(
-        apiBase: remote ? AppConfig.remoteApiBase : AppConfig.defaultLocalBase,
-        useRemote: remote,
-      ));
+    final legacyRemote = prefs.getBool(_prefRemoteLegacy);
+    final mode = BackendLinkModeX.fromPref(
+      prefs.getString(_prefLinkMode),
+      legacyUseRemote: legacyRemote,
+    );
+    String? manualBase;
+    if (mode == BackendLinkMode.manual) {
+      manualBase = prefs.getString(_prefManualApiBase);
     }
+    final fallback = ResolveResult(
+      apiBase: AppConfig.apiBaseForLink(mode, manualBase: manualBase),
+      linkMode: mode,
+    );
+    const delays = [
+      Duration.zero,
+      Duration(milliseconds: 400),
+      Duration(milliseconds: 900),
+      Duration(milliseconds: 1800),
+    ];
+    for (final wait in delays) {
+      if (wait > Duration.zero) await Future<void>.delayed(wait);
+      final resolved = await resolveReachableEndpoint(linkMode: mode, manualApiBase: manualBase);
+      if (resolved != null) {
+        _applyResolved(resolved);
+        return;
+      }
+    }
+    _applyResolved(fallback);
   }
 
-  /// Returns error message if switch failed; null on success. [info] set when LAN uses Tailscale fallback.
-  Future<({String? error, String? info})> trySetUseRemote(bool remote) async {
+  Future<({String? error, String? info})> trySetLinkMode(BackendLinkMode mode) async {
+    if (state.switching) return (error: 'Switch already in progress', info: null);
+    if (mode == BackendLinkMode.localMac) {
+      return trySetManualHost(AppConfig.localMacLanApiBase);
+    }
+    return (error: null, info: null);
+  }
+
+  Future<({String? error, String? info})> trySetManualHost(String hostOrUrl) async {
     if (state.switching) return (error: 'Switch already in progress', info: null);
 
-    state = state.copyWith(switching: true, clearError: true);
+    final normalized = AppConfig.normalizeManualBase(hostOrUrl);
+    if (normalized == null) {
+      return (error: 'Enter host or IP (e.g. 192.168.2.25 or 192.168.2.25:8180)', info: null);
+    }
 
+    state = state.copyWith(switching: true, clearError: true);
     try {
-      final resolved = await resolveReachableEndpoint(preferRemote: remote);
+      final isLocalMac = AppConfig.isLocalMacLanBase(normalized);
+      final mode = isLocalMac ? BackendLinkMode.localMac : BackendLinkMode.manual;
+
+      final resolved = await resolveReachableEndpoint(
+        linkMode: mode,
+        manualApiBase: normalized,
+      );
       if (resolved == null) {
-        state = state.copyWith(switching: false, lastError: 'No reachable backend');
-        return (
-          error: remote
-              ? 'Remote: turn Tailscale ON (same account as Mac).'
-              : 'Local: same Wi‑Fi as Mac, allow Local Network, or use Remote.',
-          info: null,
-        );
+        state = state.copyWith(switching: false, lastError: 'Cannot reach $normalized');
+        return (error: 'Cannot reach backend at ${AppConfig.hostPortLabel(normalized)}', info: null);
       }
 
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool(_prefRemote, remote);
+      await prefs.setString(_prefLinkMode, mode.prefValue);
+      if (mode == BackendLinkMode.manual) {
+        await prefs.setString(_prefManualApiBase, normalized);
+      } else {
+        await prefs.remove(_prefManualApiBase);
+      }
+      await prefs.remove(_prefRemoteLegacy);
       _applyResolved(resolved);
       state = state.copyWith(switching: false, clearError: true);
-
-      final info = resolved.viaTailscaleFallback
-          ? 'LAN blocked (VPN?). Using Tailscale ${AppConfig.remoteApiBase}'
-          : null;
-      return (error: null, info: info);
+      return (error: null, info: 'Connected to ${AppConfig.hostPortLabel(normalized)}');
     } finally {
       if (state.switching) {
         state = state.copyWith(switching: false);
@@ -111,21 +139,12 @@ class BackendConfigNotifier extends Notifier<BackendConfigState> {
 
   void _applyResolved(ResolveResult r) {
     state = BackendConfigState(
-      useRemote: r.useRemote,
+      linkMode: r.linkMode,
       apiBase: r.apiBase,
       ready: true,
       switching: false,
-      viaTailscaleFallback: r.viaTailscaleFallback,
       lastError: state.lastError,
     );
-    ref.invalidate(dioProvider);
-  }
-
-  /// Phase 221 — switch paper (8180) vs live (8080) backend.
-  Future<void> applyRuntime(TradingRuntime runtime) async {
-    final remote = state.useRemote;
-    final base = remote ? RuntimeConfig.remoteBaseFor(runtime) : RuntimeConfig.baseUrlFor(runtime);
-    state = state.copyWith(apiBase: base, ready: true, switching: false, clearError: true);
     ref.invalidate(dioProvider);
   }
 }

@@ -129,6 +129,26 @@ export class DashboardOrchestratorService implements OnDestroy {
     }
   }
 
+  /**
+   * Replay Lab (research, isolated) — zero HTTP on open.
+   * Watchlist is a local stub until the user syncs or loads a session.
+   */
+  startReplayLabMinimal(selectedSymbol: string): void {
+    if (this.running) return;
+    this.running = true;
+    this.scanControl.setEnabled(false, 'MANUAL');
+    this.rtExecution.disconnect();
+    const sym = (selectedSymbol || 'NVDA').toUpperCase();
+    const symbols = [this.stubTradingSymbol(sym)];
+    this.store.patchWatchlist(symbols);
+    this.emitEmptyLightPoll(symbols);
+  }
+
+  /** User-triggered — fetches /symbols?enrich=false (not run on Replay Lab open). */
+  refreshWatchlistFromServer(): void {
+    this.runResearchBootstrap();
+  }
+
   /** Phase 192 — on-demand enrich for replay/review symbol only. */
   requestOnDemandEnrich(symbols: string[]): void {
     const vis = [this.store.selectedSymbol()];
@@ -216,18 +236,35 @@ export class DashboardOrchestratorService implements OnDestroy {
   private runResearchBootstrap(): void {
     this.enrichQueue.loadBaseSymbols().subscribe(symbols => {
       this.store.patchWatchlist(symbols);
-      this.lightPollSubject.next({
-        symbols,
-        status: null,
-        debug: null,
-        hot: [],
-        continuation: [],
-        opening: [],
-        failed: [],
-        market: null,
-        emerging: []
-      });
+      this.emitEmptyLightPoll(symbols);
     });
+  }
+
+  private emitEmptyLightPoll(symbols: TradingSymbol[]): void {
+    this.lightPollSubject.next({
+      symbols,
+      status: null,
+      debug: null,
+      hot: [],
+      continuation: [],
+      opening: [],
+      failed: [],
+      market: null,
+      emerging: []
+    });
+  }
+
+  private stubTradingSymbol(symbol: string): TradingSymbol {
+    return {
+      symbol: symbol.toUpperCase(),
+      enabled: true,
+      pinned: false,
+      scanEnabled: false,
+      preloadOnStartup: false,
+      subscribeLive: false,
+      displayOrder: 0,
+      active: true
+    };
   }
 
   private runInitialBootstrap(): void {

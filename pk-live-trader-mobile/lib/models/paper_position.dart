@@ -14,6 +14,26 @@ class PaperPosition {
     this.convictionScore,
     this.dominanceScore,
     this.persistenceDurationSec,
+    this.currentPrice,
+    this.unrealizedPnL,
+    this.unrealizedPnLPercent,
+    this.daysOpen,
+    this.entryTimestampMs,
+    this.entryPriceSource,
+    this.limitEntryPrice,
+    this.executionSource,
+    this.orderStatus,
+    this.brokerOrderId,
+    this.brokerPermId,
+    this.submittedTimeMs,
+    this.filledTimeMs,
+    this.limitPrice,
+    this.simulatedFill,
+    this.exitIbkrOrderId,
+    this.exitOrderStatus,
+    this.exitOrderType,
+    this.exitLimitPrice,
+    this.exitOrderLifecycle,
   });
 
   final int id;
@@ -30,7 +50,28 @@ class PaperPosition {
   final int? convictionScore;
   final int? dominanceScore;
   final int? persistenceDurationSec;
+  final double? currentPrice;
+  final double? unrealizedPnL;
+  final double? unrealizedPnLPercent;
+  final int? daysOpen;
+  final int? entryTimestampMs;
+  final String? entryPriceSource;
+  final double? limitEntryPrice;
+  final String? executionSource;
+  final String? orderStatus;
+  final String? brokerOrderId;
+  final String? brokerPermId;
+  final int? submittedTimeMs;
+  final int? filledTimeMs;
+  final double? limitPrice;
+  final bool? simulatedFill;
+  final int? exitIbkrOrderId;
+  final String? exitOrderStatus;
+  final String? exitOrderType;
+  final double? exitLimitPrice;
+  final String? exitOrderLifecycle;
 
+  /// Display entry uses fill when available (Phase 233 audit).
   double? get avgEntry => fillPrice ?? entryPrice;
 
   factory PaperPosition.fromJson(Map<String, dynamic> j) => PaperPosition(
@@ -48,7 +89,38 @@ class PaperPosition {
         convictionScore: (j['convictionScore'] as num?)?.toInt(),
         dominanceScore: (j['dominanceScore'] as num?)?.toInt(),
         persistenceDurationSec: (j['persistenceDurationSec'] as num?)?.toInt(),
+        currentPrice: (j['currentPrice'] as num?)?.toDouble(),
+        unrealizedPnL: (j['unrealizedPnL'] as num?)?.toDouble(),
+        unrealizedPnLPercent: (j['unrealizedPnLPercent'] as num?)?.toDouble(),
+        daysOpen: (j['daysOpen'] as num?)?.toInt(),
+        entryTimestampMs: (j['entryTimestamp'] != null
+                ? DateTime.parse(j['entryTimestamp'] as String).millisecondsSinceEpoch
+                : null) ??
+            (j['entryTimestampMs'] as num?)?.toInt(),
+        entryPriceSource: j['entryPriceSource'] as String?,
+        limitEntryPrice: (j['limitEntryPrice'] as num?)?.toDouble(),
+        executionSource: j['executionSource'] as String?,
+        orderStatus: j['orderStatus'] as String?,
+        brokerOrderId: j['brokerOrderId'] as String?,
+        brokerPermId: j['brokerPermId'] as String?,
+        submittedTimeMs: _instantMs(j, 'submittedTime', 'submittedAt'),
+        filledTimeMs: _instantMs(j, 'filledTime', 'filledAt'),
+        limitPrice: (j['limitPrice'] as num?)?.toDouble(),
+        simulatedFill: j['simulatedFill'] as bool?,
+        exitIbkrOrderId: (j['exitIbkrOrderId'] as num?)?.toInt(),
+        exitOrderStatus: j['exitOrderStatus'] as String?,
+        exitOrderType: j['exitOrderType'] as String?,
+        exitLimitPrice: (j['exitLimitPrice'] as num?)?.toDouble(),
+        exitOrderLifecycle: j['exitOrderLifecycle'] as String?,
       );
+
+  static int? _instantMs(Map<String, dynamic> j, String primary, String fallback) {
+    final p = j[primary];
+    if (p is String) return DateTime.parse(p).millisecondsSinceEpoch;
+    final f = j[fallback];
+    if (f is String) return DateTime.parse(f).millisecondsSinceEpoch;
+    return (j['${primary}Ms'] as num?)?.toInt();
+  }
 }
 
 class PnlSummary {

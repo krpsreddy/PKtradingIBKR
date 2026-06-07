@@ -46,7 +46,6 @@ export class AutonomousDiscoverySynthesisService {
     private persistentSignals: PersistentEvaluatedSignalService
   ) {
     this.store.revision$.subscribe(() => this.refresh());
-    void this.ensureLoadedAndRefresh();
   }
 
   snapshot(): AutonomousDiscoveryReport | null {

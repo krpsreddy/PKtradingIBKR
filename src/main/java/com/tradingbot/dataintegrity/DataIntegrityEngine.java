@@ -12,12 +12,14 @@ import com.tradingbot.ibkr.connection.IbkrReadinessGate;
 import com.tradingbot.ibkr.connection.VerifiedStreamRegistry;
 import com.tradingbot.models.Candle;
 import com.tradingbot.replay.ReplayRuntimeMode;
+import com.tradingbot.services.MarketTime;
 import com.tradingbot.services.TradingSymbolService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -29,6 +31,9 @@ public class DataIntegrityEngine {
 
     /** Phase 219 — avoid STALE while streams bootstrap after IBKR_READY. */
     private static final long STREAM_BOOTSTRAP_GRACE_MS = 90_000;
+    /** Only validate recent 5m bars in a rolling wall-clock window (ignore morning outage gaps). */
+    private static final int CONTINUITY_TAIL_BARS = 12;
+    private static final int CONTINUITY_LOOKBACK_MINUTES = 60;
 
     private final IntegrityStateManager stateManager;
     private final StaleDataDetector staleDataDetector;
@@ -106,10 +111,7 @@ public class DataIntegrityEngine {
             return;
         }
         StaleDataDetector.StaleResult stale = assessWorstStale();
-        String probeSymbol = tradingSymbolService.getEnabledSymbolSet().stream().findFirst().orElse("SPY");
-        List<Candle> session = candleHistoryService.recentSessionCandles(probeSymbol, 40);
-        CandleContinuityValidator.ContinuityResult continuity =
-                continuityValidator.validate(session, 5);
+        CandleContinuityValidator.ContinuityResult continuity = assessWorstContinuity();
 
         RuntimeIntegrityState state = resolveState(stale, continuity);
         int score = DataIntegrityScore.compute(state, stale, continuity, stateManager.stabilizationRemaining());
@@ -141,7 +143,7 @@ public class DataIntegrityEngine {
     private StaleDataDetector.StaleResult assessWorstStale() {
         StaleDataDetector.StaleResult worst =
                 new StaleDataDetector.StaleResult(RuntimeIntegrityState.LIVE, 95, List.of());
-        for (String sym : tradingSymbolService.getEnabledSymbolSet().stream().limit(8).toList()) {
+        for (String sym : integritySymbols()) {
             Long tickMs = ibkrClientService.getLastTickEpochMs(sym);
             StaleDataDetector.StaleResult r = staleDataDetector.assess(sym, tickMs != null && tickMs > 0 ? tickMs : null);
             if (r.suggested().ordinal() > worst.suggested().ordinal()
@@ -152,12 +154,55 @@ public class DataIntegrityEngine {
         return worst;
     }
 
+    /** Continuity on verified streams only; trailing window avoids morning outage gaps. */
+    private CandleContinuityValidator.ContinuityResult assessWorstContinuity() {
+        CandleContinuityValidator.ContinuityResult worst =
+                new CandleContinuityValidator.ContinuityResult(true, 100, List.of());
+        for (String sym : integritySymbols()) {
+            CandleContinuityValidator.ContinuityResult r = continuityForSymbol(sym);
+            if (!r.acceptable()) {
+                return r;
+            }
+            if (r.continuityScore() < worst.continuityScore()) {
+                worst = r;
+            }
+        }
+        return worst;
+    }
+
+    private CandleContinuityValidator.ContinuityResult continuityForSymbol(String symbol) {
+        var cutoff = MarketTime.nowLocal().minusMinutes(CONTINUITY_LOOKBACK_MINUTES);
+        List<Candle> session = candleHistoryService.recentSessionCandles(symbol, 40);
+        List<Candle> sorted = session.stream()
+                .filter(c -> c.getOpenTime() != null)
+                .filter(c -> !c.getOpenTime().isBefore(cutoff))
+                .sorted(Comparator.comparing(Candle::getOpenTime))
+                .toList();
+        List<Candle> tail = sorted.size() <= CONTINUITY_TAIL_BARS
+                ? sorted
+                : sorted.subList(sorted.size() - CONTINUITY_TAIL_BARS, sorted.size());
+        if (tail.size() < 2) {
+            return new CandleContinuityValidator.ContinuityResult(true, 100, List.of());
+        }
+        return continuityValidator.validate(tail, 5);
+    }
+
+    private List<String> integritySymbols() {
+        List<String> verified = verifiedStreamRegistry.verifiedSymbols();
+        if (!verified.isEmpty()) {
+            return verified;
+        }
+        return tradingSymbolService.getEnabledSymbolSet().stream()
+                .sorted()
+                .limit(8)
+                .toList();
+    }
+
     public void assessSymbol(String symbol) {
         if (isReplayOrBypass()) return;
         Long tickMs = ibkrClientService.getLastTickEpochMs(symbol);
         StaleDataDetector.StaleResult stale = staleDataDetector.assess(symbol, tickMs != null && tickMs > 0 ? tickMs : null);
-        List<Candle> candles = candleHistoryService.recentSessionCandles(symbol, 30);
-        CandleContinuityValidator.ContinuityResult continuity = continuityValidator.validate(candles, 5);
+        CandleContinuityValidator.ContinuityResult continuity = continuityForSymbol(symbol);
         RuntimeIntegrityState symState = resolveState(stale, continuity);
         stateManager.setSymbolState(symbol, symState);
         assessGlobal();

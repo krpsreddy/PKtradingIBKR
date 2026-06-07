@@ -5,7 +5,7 @@ import '../core/theme/pk_theme.dart';
 import '../services/polling/live_trader_repository.dart';
 import 'control_toggles.dart' show confirmKill;
 
-/// Phase 210 — execution-only controls on Trader tab (SCAN / AUTO / KILL).
+/// Phase 210 — intraday execution controls (SCAN / AUTO / KILL).
 class ExecutionControlToggles extends ConsumerWidget {
   const ExecutionControlToggles({super.key});
 

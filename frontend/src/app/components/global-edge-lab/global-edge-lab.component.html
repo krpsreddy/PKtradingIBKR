@@ -5,6 +5,9 @@
       <span class="sub">Cross-symbol market intelligence · all evaluated signals · advisory only</span>
     </div>
     <div class="head-actions">
+      @if (isHistoryLoadingActive()) {
+        <button type="button" class="stop-load-btn" (click)="stopAllHistoryLoading()">Stop history loading</button>
+      }
       <button type="button" class="hydrate-btn" (click)="loadAllHistory()" [disabled]="bulkHydrating || bulkRunning || symbolsLoading || !bulkSymbols.length">
         {{ bulkHydrating ? 'Hydrating…' : 'Load All ' + lookbackDays + 'D History' }}
       </button>
@@ -147,6 +150,132 @@
                 <td>
                   @if (row.status === 'FAILED' || (row.status === 'PARTIAL' && row.signalCount === 0)) {
                     <button type="button" class="retry-btn" (click)="retryHydration(row.symbol); $event.stopPropagation()">Retry</button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  }
+
+  <div class="hydration-toolbar daily-hydration-toolbar" [class.tab-hidden]="!showSection('hydration')">
+    <header class="rankings-head">
+      <h4>Daily Candle Hydration (Swing)</h4>
+      <span class="rankings-sub">
+        @if (symbolsLoading) {
+          Loading symbols…
+        } @else if (bulkSymbols.length) {
+          {{ bulkSymbols.length }} symbols · 252 trading days · one symbol at a time (IBKR pacing)
+        } @else {
+          No watchlist symbols — add symbols from the dashboard
+        }
+        @if (dailyHydrationStatus?.targetTradingDays) {
+          · target {{ dailyHydrationStatus!.targetTradingDays }}D
+        }
+      </span>
+    </header>
+    <p class="daily-hint">Bulk load runs one symbol at a time (IBKR-safe). Morning refresh updates recent days only — never full year.</p>
+    <div class="daily-bulk-actions">
+      <button type="button" class="hydrate-btn" (click)="loadDailySelected()" [disabled]="dailyHydrationLoading || isDailyBulkRunning() || !dailySelected.size">
+        Load Selected
+      </button>
+      <button type="button" class="bulk-btn" (click)="loadAllDailyHistory()" [disabled]="dailyHydrationLoading || isDailyBulkRunning() || symbolsLoading || !bulkSymbols.length">
+        Load All Daily History
+      </button>
+      @if (isHistoryLoadingActive()) {
+        <button type="button" class="stop-load-btn" (click)="stopAllHistoryLoading()">Stop history loading</button>
+      }
+      <button type="button" class="refresh-btn" (click)="selectDailyPending()">Select pending</button>
+      <button type="button" class="refresh-btn" (click)="clearDailySelection()">Clear</button>
+    </div>
+    @if (dailyBulkMessage) {
+      <p class="daily-bulk-msg">{{ dailyBulkMessage }}</p>
+    }
+  </div>
+
+  @if (isDailyBulkRunning() || (dailyHydrationStatus?.hydrationInProgress && dailyHydrationStatus!.loadingSymbol)) {
+    <div class="hydration-progress daily-hydration-progress" [class.tab-hidden]="!showSection('hydration')">
+      <div class="progress-head">
+        <span class="progress-title">Daily bulk hydration</span>
+        @if (dailyCurrentLabel()) {
+          <span class="progress-current">Current: {{ dailyCurrentLabel() }}</span>
+        } @else if (dailyHydrationStatus?.loadingSymbol) {
+          <span class="progress-current">{{ dailyHydrationStatus!.loadingSymbol }} loading…</span>
+        }
+      </div>
+      <div class="progress-stats">
+        <span>Loaded: {{ dailyLoadedLabel() }}</span>
+        @if (activeDailyJob(); as job) {
+          <span>Progress: {{ job.progressPct }}%</span>
+          <span>Remaining: {{ job.remainingSymbols }} symbols</span>
+          <span>{{ job.completedSymbols }}/{{ job.totalSymbols }} processed</span>
+          @if (job.failedSymbols) {
+            <span class="fail-count">{{ job.failedSymbols }} failed</span>
+          }
+        }
+        @if (dailyReadiness) {
+          <span>Discovery-ready: {{ dailyReadiness.readyPct }}%</span>
+        }
+      </div>
+    </div>
+  }
+
+  @if (dailyHydrationRows.length) {
+    <div class="hydration-table-section daily-hydration-table" [class.tab-hidden]="!showSection('hydration')">
+      <header class="rankings-head">
+        <h4>Daily Candle Status</h4>
+        <span class="rankings-sub">{{ dailyHydrationRows.length }} symbols · IBKR or Finnhub</span>
+      </header>
+      <div class="rankings-table-wrap">
+        <table class="rankings-table hydration-table">
+          <thead>
+            <tr>
+              <th class="col-check"></th>
+              <th class="col-sym">Symbol</th>
+              <th class="col-history">History</th>
+              <th class="col-source">Source</th>
+              <th class="col-status">Status</th>
+              <th class="col-action"></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of dailyHydrationRows; track row.symbol) {
+              <tr [class.row-discovery-ready]="row.dailyHistoryReady">
+                <td class="col-check">
+                  <input
+                    type="checkbox"
+                    [checked]="isDailySelected(row.symbol)"
+                    (change)="toggleDailySelect(row.symbol, $event)"
+                    (click)="$event.stopPropagation()" />
+                </td>
+                <td class="sym-cell">{{ row.symbol }}</td>
+                <td class="col-history">
+                  <span [class.history-done]="row.dailyHistoryReady || row.historyComplete">{{ row.historyLabel }}</span>
+                  <span class="history-sub">252D swing · @if (row.dailyHistoryReady) { discovery-ready }</span>
+                </td>
+                <td class="col-source">{{ row.source ?? '—' }}</td>
+                <td class="col-status">
+                  <span class="hydration-badge" [class]="row.status.toLowerCase()">{{ dailyStatusLabel(row) }}</span>
+                  @if (row.statusDetail) {
+                    <span class="status-detail">{{ row.statusDetail }}</span>
+                  }
+                  @if (row.lastError) {
+                    <span class="status-detail fail-detail">{{ row.lastError }}</span>
+                  }
+                </td>
+                <td>
+                  @if (row.status === 'LOADING') {
+                    <span class="loading-label">Loading…</span>
+                  } @else if (showDailyLoadButton(row)) {
+                    <button
+                      type="button"
+                      class="retry-btn"
+                      [disabled]="dailyLoadDisabled(row)"
+                      (click)="loadDailySymbol(row.symbol); $event.stopPropagation()">
+                      {{ dailyLoadLabel(row) }}
+                    </button>
                   }
                 </td>
               </tr>

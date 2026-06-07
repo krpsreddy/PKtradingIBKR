@@ -100,7 +100,7 @@ public class IndicatorCalculationService {
         Long currentVolume = current.getVolume() != null ? current.getVolume() : 0L;
         BigDecimal relativeVolume = calculateRelativeVolume(currentVolume, avgVolume);
 
-        log.info("Indicator snapshot: EMA9={} EMA20={} EMA50={} RSI={} MACD={} Signal={} VWAP={} AvgVol={} RelVol={}x",
+        log.debug("Indicator snapshot: EMA9={} EMA20={} EMA50={} RSI={} MACD={} Signal={} VWAP={} AvgVol={} RelVol={}x",
                 ema9Val, ema20Val, ema50Val, rsiVal, macdVal, signalVal, vwapVal, avgVolume, relativeVolume);
 
         return IndicatorResult.builder()

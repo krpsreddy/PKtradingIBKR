@@ -46,26 +46,14 @@ Default build uses `http://10.0.2.2:8180` (Android emulator → Mac localhost). 
 
 iPhone later: install **Xcode** → `./finish-ios-setup.sh` → `./start-mobile-iphone.sh`
 
-## Local / Remote switch (in app)
+## Backend connection (Monitor tab)
 
-Top-right toggle: **Local** = home LAN (`192.168.2.25:8180`), **Remote** = Tailscale (`100.88.194.48:8180`). Choice is saved on the phone — no rebuild needed.
+Always uses evolution paper on **port 8180**:
 
-Build with both URLs baked in:
+- **Local Mac** preset — `192.168.2.25:8180` (this Mac on LAN)
+- **Manual IP** — any host, normalized to `:8180`
 
-```bash
-flutter run --dart-define=LOCAL_API_BASE=http://192.168.2.25:8180 \
-  --dart-define=REMOTE_API_BASE=http://100.88.194.48:8180
-```
-
-## Away from home (Tailscale)
-
-```bash
-./setup-tailscale.sh           # once: Mac + phone Tailscale, same account
-./start-evolution.sh           # Mac at home
-./start-mobile-remote.sh       # phone anywhere (uses Mac Tailscale IP)
-```
-
-See `docs/MOBILE_REMOTE_TAILSCALE.md`.
+Optional build override: `--dart-define=API_BASE=http://192.168.x.x:8180`
 
 ## Cursor (no VS Code required)
 

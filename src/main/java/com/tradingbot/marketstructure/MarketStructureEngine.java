@@ -26,12 +26,20 @@ public class MarketStructureEngine {
     private final PremarketIntelligenceService premarketIntelligenceService;
 
     private final AtomicReference<MarketStructureAssessment> cached = new AtomicReference<>();
+    private volatile long assessedMs;
+    private static final long ASSESS_TTL_MS = 30_000L;
 
     public MarketStructureAssessment assess() {
+        long now = System.currentTimeMillis();
+        MarketStructureAssessment existing = cached.get();
+        if (existing != null && now - assessedMs < ASSESS_TTL_MS) {
+            return existing;
+        }
         MarketTrendDto trend = marketTrendService.getMarketTrend();
         MarketMemoryDto memory = marketMemoryService.expandedMemory(tradingProperties.getIntelligenceLookbackDays());
         MarketStructureAssessment a = classifier.classify(trend, memory);
         cached.set(a);
+        assessedMs = now;
         return a;
     }
 

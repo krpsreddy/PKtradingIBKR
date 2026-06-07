@@ -61,10 +61,12 @@ echo ""
 
 cd "$MOBILE"
 flutter pub get >/dev/null
-LAN_IP="${PK_LAN_IP:-$(ipconfig getifaddr en0 2>/dev/null || echo 192.168.2.51)}"
-LOCAL="${LOCAL_API_BASE:-http://${LAN_IP}:8180}"
+# Fixed Local preset in app is 192.168.2.17 — override only if you set LOCAL_API_BASE / PK_LAN_IP.
+LOCAL="${LOCAL_API_BASE:-http://${PK_LAN_IP:-192.168.2.17}:8180}"
 REMOTE="${REMOTE_API_BASE:-http://${PK_TAILSCALE_IP:-100.88.194.48}:8180}"
+ZT="${ZEROTIER_API_BASE:-http://${PK_ZEROTIER_HOST:-76.64.141.94}:${PK_ZEROTIER_PORT:-21238}}"
 exec flutter run -d "$SERIAL" \
   --dart-define=LOCAL_API_BASE="$LOCAL" \
   --dart-define=REMOTE_API_BASE="$REMOTE" \
+  --dart-define=ZEROTIER_API_BASE="$ZT" \
   "$@"

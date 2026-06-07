@@ -33,3 +33,13 @@ String formatTimeMs(int? ms) {
   if (ms == null) return '';
   return DateFormat.Hm().format(DateTime.fromMillisecondsSinceEpoch(ms));
 }
+
+String formatDateTimeMs(int? ms) {
+  if (ms == null || ms <= 0) return '—';
+  return DateFormat('yyyy-MM-dd HH:mm').format(DateTime.fromMillisecondsSinceEpoch(ms));
+}
+
+String formatLifecycleLabel(String? raw) {
+  if (raw == null || raw.isEmpty) return '—';
+  return raw.replaceAll('_', ' ');
+}

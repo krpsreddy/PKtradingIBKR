@@ -1,5 +1,6 @@
 package com.tradingbot.runtime;
 
+import com.tradingbot.config.PaperExecutionProperties;
 import com.tradingbot.livetrader.LiveTraderDtos;
 import com.tradingbot.livetrader.LiveTraderRuntimeState;
 import com.tradingbot.paper.PaperExecutionMode;
@@ -21,12 +22,14 @@ public class RuntimeBootstrap {
     private final RuntimeExecutionSafetyGuard safetyGuard;
     private final LiveTraderRuntimeState runtimeState;
     private final PaperExecutionStateService paperExecutionState;
+    private final PaperExecutionProperties paperExecutionProperties;
 
     @EventListener(ApplicationReadyEvent.class)
     void onReady() {
         safetyGuard.enforceOnStartup();
         applyConfiguredExecution();
         logStartupBanner();
+        logPaperExecutionReadiness();
     }
 
     private void applyConfiguredExecution() {
@@ -73,6 +76,20 @@ public class RuntimeBootstrap {
                 p.integrityMode(),
                 p.autoPaperEnabled(),
                 p.liveExecutionEnabled()
+        );
+    }
+
+    private void logPaperExecutionReadiness() {
+        var controls = runtimeState.snapshot();
+        log.info(
+                "[PAPER] researchEnabled={} autoPaperConfig={} allowsAutoPaper={} "
+                        + "mode={} autoExecution={} simulatedFillsOnly={}",
+                paperExecutionProperties.isResearchEnabled(),
+                runtimeProfile.isAutoPaperEnabled(),
+                runtimeProfile.allowsAutoPaper(),
+                controls.executionMode(),
+                controls.autoExecutionEnabled(),
+                paperExecutionProperties.isSimulatedFillsOnly()
         );
     }
 }

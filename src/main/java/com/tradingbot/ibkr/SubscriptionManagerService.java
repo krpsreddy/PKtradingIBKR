@@ -59,8 +59,7 @@ public class SubscriptionManagerService {
         String sym = symbol.toUpperCase();
         if (symbolToTickerId.containsKey(sym) || ibkrClientService.isSubscribed(sym)) {
             log.debug("Already subscribed to {}", sym);
-            symbolContextRegistry.markSubscribed(sym);
-            return false;
+            return true;
         }
         if (!ibkrClientService.isConnected()) {
             log.debug("Cannot subscribe to {} — IBKR not connected", sym);

@@ -4,6 +4,7 @@ import com.tradingbot.ibkr.IBKRClientService;
 import com.tradingbot.models.PaperExecutionRecord;
 import com.tradingbot.repository.PaperExecutionRecordRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,6 +20,8 @@ public class PaperExecutionMetricsService {
 
     private final PaperExecutionRecordRepository repository;
     private final IBKRClientService ibkrClientService;
+    private final ExecutionEntryAlertService entryAlertService;
+    private final ObjectProvider<PaperPositionExitService> exitServiceProvider;
 
     @Scheduled(fixedDelayString = "${paper-execution.metrics-poll-ms:5000}", initialDelay = 10_000)
     @Transactional
@@ -57,18 +60,24 @@ public class PaperExecutionMetricsService {
         }
     }
 
-    public void onOrderFilled(int orderId, double avgFillPrice) {
+    public void onOrderFilled(int orderId, double avgFillPrice, long permId) {
+        if (repository.findByExitIbkrOrderId(orderId).isPresent()) {
+            exitServiceProvider.ifAvailable(s -> s.onExitOrderFilled(orderId, avgFillPrice));
+            return;
+        }
         repository.findByIbkrOrderId(orderId).ifPresent(record -> {
-                    record.setFillPrice(BigDecimal.valueOf(avgFillPrice));
-                    record.setStatus(PaperExecutionStatus.FILLED);
-                    if (record.getEntryPrice() != null) {
-                        record.setSlippage(BigDecimal.valueOf(avgFillPrice).subtract(record.getEntryPrice()));
-                    }
-                    if (record.getSubmittedAt() != null) {
-                        record.setFilledAt(java.time.Instant.now());
-                    }
-                    record.setStatus(PaperExecutionStatus.OPEN);
-                    repository.save(record);
+            BigDecimal fill = BigDecimal.valueOf(avgFillPrice);
+            record.setFillPrice(fill);
+            record.setEntryPrice(fill);
+            record.setSimulatedFill(false);
+            if (permId > 0) {
+                record.setIbkrPermId(permId);
+            }
+            record.setStatus(PaperExecutionStatus.FILLED);
+            record.setFilledAt(java.time.Instant.now());
+            record.setStatus(PaperExecutionStatus.OPEN);
+            repository.save(record);
+            entryAlertService.onPositionOpened(record, null);
         });
     }
 }

@@ -24,6 +24,7 @@ export type HydrationWorker = (job: HydrationQueueJob) => Promise<HydrationJobRe
 export class HistoricalHydrationQueueService {
   private queue: HydrationQueueJob[] = [];
   private processing = false;
+  private stopRequested = false;
   private worker: HydrationWorker | null = null;
   private avgJobMs = 45_000;
   private maxConcurrency = HYDRATION_PARALLEL_SYMBOLS;
@@ -63,7 +64,29 @@ export class HistoricalHydrationQueueService {
     return this.queue.filter(j => j.state === 'LOADING').map(j => j.symbol);
   }
 
+  /** Stop queued 60D jobs; symbols already LOADING may finish one request each. */
+  cancelAll(): void {
+    this.stopRequested = true;
+    for (const job of this.queue) {
+      if (job.state === 'QUEUED' || job.state === 'RETRYING') {
+        job.state = 'FAILED';
+      }
+    }
+    this.queue = this.queue.filter(j => j.state === 'LOADING');
+    this.persistQueue();
+    this.emitQueue();
+  }
+
+  isStopRequested(): boolean {
+    return this.stopRequested;
+  }
+
+  resetStop(): void {
+    this.stopRequested = false;
+  }
+
   enqueue(jobs: Omit<HydrationQueueJob, 'retries' | 'state'>[]): number {
+    this.resetStop();
     let added = 0;
     for (const job of jobs) {
       const sym = job.symbol.toUpperCase();
@@ -121,6 +144,9 @@ export class HistoricalHydrationQueueService {
   }
 
   private claimNext(): HydrationQueueJob | null {
+    if (this.stopRequested) {
+      return null;
+    }
     const job = this.queue.find(j => j.state === 'QUEUED' || j.state === 'RETRYING');
     if (!job) return null;
     job.state = 'LOADING';
@@ -142,7 +168,7 @@ export class HistoricalHydrationQueueService {
   }
 
   private async workerLoop(): Promise<void> {
-    while (this.worker) {
+    while (this.worker && !this.stopRequested) {
       const job = this.claimNext();
       if (!job) break;
 

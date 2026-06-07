@@ -46,6 +46,9 @@ public class TradingSymbolService {
     private final ObjectProvider<LiveScannerService> liveScannerServiceProvider;
     private final ObjectProvider<DynamicLiveStreamOrchestrator> streamOrchestratorProvider;
 
+    private volatile List<TradingSymbol> scanEnabledCache = List.of();
+    private volatile long scanEnabledCacheAtMs;
+
     public List<TradingSymbol> findAllConfigured() {
         return repository.findByActiveTrueOrderByPinnedDescDisplayOrderAscSymbolAsc();
     }
@@ -55,7 +58,22 @@ public class TradingSymbolService {
     }
 
     public List<TradingSymbol> findScanEnabled() {
-        return repository.findByActiveTrueAndEnabledTrueAndScanEnabledTrueOrderByDisplayOrderAscSymbolAsc();
+        long now = System.currentTimeMillis();
+        if (!scanEnabledCache.isEmpty() && now - scanEnabledCacheAtMs < 30_000) {
+            return scanEnabledCache;
+        }
+        try {
+            scanEnabledCache = repository.findByActiveTrueAndEnabledTrueAndScanEnabledTrueOrderByDisplayOrderAscSymbolAsc();
+            scanEnabledCacheAtMs = now;
+            return scanEnabledCache;
+        } catch (Exception ex) {
+            log.warn("findScanEnabled failed: {}", ex.getMessage());
+            return scanEnabledCache.isEmpty() ? List.of() : scanEnabledCache;
+        }
+    }
+
+    private void invalidateScanCache() {
+        scanEnabledCacheAtMs = 0;
     }
 
     public List<TradingSymbol> findPreloadOnStartup() {
@@ -114,6 +132,8 @@ public class TradingSymbolService {
     public Set<String> getScanSymbolSet() {
         return findScanEnabled().stream()
                 .map(TradingSymbol::getSymbol)
+                .filter(s -> s != null && !s.isBlank())
+                .map(s -> s.toUpperCase())
                 .collect(Collectors.toCollection(LinkedHashSet::new));
     }
 

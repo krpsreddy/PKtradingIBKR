@@ -1,62 +1,82 @@
-import 'dart:io' show Platform;
+import 'backend_link_mode.dart';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
-
-/// Backend URLs — override at build time with dart-define.
+/// Backend URLs — paper evolution on :8180 only.
 class AppConfig {
   AppConfig._();
 
-  static const String localApiBase = String.fromEnvironment(
-    'LOCAL_API_BASE',
-    defaultValue: 'http://192.168.2.51:8180',
-  );
+  /// Default **Local Mac** preset (this machine on LAN).
+  static const String localMacLanApiBase = 'http://192.168.2.25:8180';
 
-  static const String localLiveApiBase = String.fromEnvironment(
-    'LOCAL_LIVE_API_BASE',
-    defaultValue: 'http://192.168.2.51:8080',
-  );
-
-  /// Android emulator → host machine localhost.
-  static const String androidEmulatorApiBase = 'http://10.0.2.2:8180';
-
-  static const String androidEmulatorLiveApiBase = 'http://10.0.2.2:8080';
-
-  static const String remoteApiBase = String.fromEnvironment(
-    'REMOTE_API_BASE',
-    defaultValue: 'http://100.88.194.48:8180',
-  );
-
-  static const String remoteLiveApiBase = String.fromEnvironment(
-    'REMOTE_LIVE_API_BASE',
-    defaultValue: 'http://100.88.194.48:8080',
-  );
-
-  /// Legacy single URL (used as local override when set).
   static const String apiBaseOverride = String.fromEnvironment('API_BASE');
 
   static String get defaultLocalBase {
     if (apiBaseOverride.isNotEmpty) return apiBaseOverride;
-    if (!kIsWeb && Platform.isAndroid) return androidEmulatorApiBase;
-    return localApiBase;
+    return localMacLanApiBase;
   }
 
-  /// Local candidates probed in order (LAN IP, then emulator bridge).
-  static List<String> get localProbeBases {
-    final bases = <String>[localApiBase];
-    if (!kIsWeb && Platform.isAndroid && !bases.contains(androidEmulatorApiBase)) {
-      bases.insert(0, androidEmulatorApiBase);
-    }
-    return bases;
-  }
+  /// Phase 231 — viewer dashboard refresh (backend producer).
+  static const Duration intradayRefreshInterval = Duration(seconds: 30);
+  static const Duration positionsRefreshInterval = Duration(seconds: 30);
+  /// Live marks from GET /api/quotes (IBKR ticks).
+  static const Duration quotesInterval = Duration(seconds: 5);
+  static const Duration monitorInterval = Duration(seconds: 15);
 
-  static const Duration tier1Interval = Duration(seconds: 1);
-  static const Duration scannerInterval = Duration(seconds: 4);
-  static const Duration snapshotInterval = Duration(seconds: 8);
-  static const Duration quotesInterval = Duration(seconds: 1);
+  @Deprecated('Use intradayRefreshInterval')
+  static const Duration tier1Interval = intradayRefreshInterval;
+  @Deprecated('Use intradayRefreshInterval')
+  static const Duration intradayScanInterval = intradayRefreshInterval;
+  @Deprecated('Use intradayRefreshInterval')
+  static const Duration scannerInterval = intradayRefreshInterval;
+  @Deprecated('Use monitorInterval')
+  static const Duration snapshotInterval = monitorInterval;
   static const Duration marketInterval = Duration(seconds: 15);
   static const Duration tradingViewInterval = Duration(seconds: 5);
 
-  static const int scannerRowLimit = 8;
+  static const int intradayRowLimit = 8;
+
+  @Deprecated('Use intradayRowLimit')
+  static const int scannerRowLimit = intradayRowLimit;
   static const int tradingViewRowLimit = 10;
   static const int topBearishLimit = 5;
+
+  static const int paperPort = 8180;
+
+  static String apiBaseForLink(BackendLinkMode mode, {String? manualBase}) {
+    switch (mode) {
+      case BackendLinkMode.localMac:
+        return localMacLanApiBase;
+      case BackendLinkMode.manual:
+        return manualBase ?? defaultLocalBase;
+    }
+  }
+
+  static String hostPortLabel(String base) {
+    final uri = Uri.tryParse(base);
+    if (uri == null || uri.host.isEmpty) return base;
+    final port = uri.hasPort ? uri.port : paperPort;
+    return '${uri.host}:$port';
+  }
+
+  static ({String label, String address, String base}) get localMacLanPreset => (
+        label: 'Local Mac',
+        address: hostPortLabel(localMacLanApiBase),
+        base: localMacLanApiBase,
+      );
+
+  static bool isLocalMacLanBase(String apiBase) {
+    final uri = Uri.tryParse(apiBase);
+    if (uri == null || uri.host.isEmpty) return false;
+    return uri.host == '192.168.2.25' && (uri.hasPort ? uri.port : paperPort) == paperPort;
+  }
+
+  /// Normalize user input to `http://host:8180`.
+  static String? normalizeManualBase(String input, {int defaultPort = paperPort}) {
+    var s = input.trim();
+    if (s.isEmpty) return null;
+    if (!s.contains('://')) s = 'http://$s';
+    final uri = Uri.tryParse(s);
+    if (uri == null || uri.host.isEmpty) return null;
+    final port = uri.hasPort ? uri.port : defaultPort;
+    return '${uri.scheme}://${uri.host}:$port';
+  }
 }

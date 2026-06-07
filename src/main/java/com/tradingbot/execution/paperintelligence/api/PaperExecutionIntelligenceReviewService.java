@@ -56,7 +56,7 @@ public class PaperExecutionIntelligenceReviewService {
     }
 
     public List<PaperExecutionIntelligenceDtos.TrailingAnalysisDto> trailingAnalysis() {
-        return telemetryRepository.findByClosedAtNotNullOrderByClosedAtDesc().stream()
+        return telemetryRepository.findTop200ByClosedAtNotNullOrderByClosedAtDesc().stream()
                 .limit(50)
                 .map(t -> new PaperExecutionIntelligenceDtos.TrailingAnalysisDto(
                         t.getSymbol(),

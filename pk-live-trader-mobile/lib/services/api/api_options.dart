@@ -4,7 +4,8 @@ import 'package:dio/dio.dart';
 abstract final class ApiOptions {
   static const Duration connect = Duration(seconds: 10);
   static const Duration receive = Duration(seconds: 25);
-  static const Duration slowReceive = Duration(seconds: 45);
+  /// Full swing scanner refresh can scan 100+ symbols on evolution backend.
+  static const Duration slowReceive = Duration(seconds: 90);
 
   static Options slow() => Options(
         receiveTimeout: slowReceive,

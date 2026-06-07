@@ -18,7 +18,21 @@ public class PaperExecutionAnalyticsService {
 
     private final PaperExecutionRecordRepository repository;
 
+    private volatile PaperExecutionDtos.ExecutionAnalyticsDto cached;
+    private volatile long cachedMs;
+
     public PaperExecutionDtos.ExecutionAnalyticsDto buildAnalytics() {
+        long now = System.currentTimeMillis();
+        if (cached != null && now - cachedMs < 60_000) {
+            return cached;
+        }
+        PaperExecutionDtos.ExecutionAnalyticsDto built = buildAnalyticsUncached();
+        cached = built;
+        cachedMs = now;
+        return built;
+    }
+
+    private PaperExecutionDtos.ExecutionAnalyticsDto buildAnalyticsUncached() {
         List<PaperExecutionRecord> all = repository.findAllByOrderBySubmittedAtDesc();
         Map<String, PaperExecutionDtos.RegimeStatsDto> byRegime = new LinkedHashMap<>();
         int open = 0;

@@ -2,14 +2,19 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/config/app_config.dart';
 import '../../core/config/backend_config.dart';
 import '../../core/util/api_errors.dart';
-import '../../models/paper_position.dart';
-import '../api/live_trader_api.dart';
-import '../api/paper_execution_api.dart';
+import '../../models/current_position_slot.dart';
+import '../../models/missed_opportunity.dart';
+import '../../models/execution_readiness.dart';
 import '../../models/operational_monitor.dart';
+import '../../models/paper_position.dart';
+import '../../models/false_negative_outcome.dart';
+import '../../models/rvol_health.dart';
 import '../../models/stream_state.dart';
+import '../../models/trading_readiness.dart';
+import '../api/mobile_dashboard_api.dart';
+import '../api/scanner_audit_api.dart';
 
 class MonitorState {
   const MonitorState({
@@ -17,6 +22,12 @@ class MonitorState {
     this.analytics,
     this.ops,
     this.streamState,
+    this.executionReadiness,
+    this.currentPositionSlot,
+    this.missedOpportunities = const [],
+    this.rvolHealth,
+    this.falseNegativeOutcomes,
+    this.tradingReadiness,
     this.loading = true,
     this.error,
   });
@@ -25,6 +36,12 @@ class MonitorState {
   final ExecutionAnalytics? analytics;
   final OperationalMonitor? ops;
   final StreamState? streamState;
+  final ExecutionReadiness? executionReadiness;
+  final CurrentPositionSlot? currentPositionSlot;
+  final List<MissedOpportunity> missedOpportunities;
+  final RvolHealthReport? rvolHealth;
+  final FalseNegativeOutcomesReport? falseNegativeOutcomes;
+  final TradingReadiness? tradingReadiness;
   final bool loading;
   final String? error;
 }
@@ -51,30 +68,76 @@ class MonitorRepository extends Notifier<MonitorState> {
   }
 
   Future<void> reconnect() async {
+    if (!ref.read(backendConfigProvider).ready) return;
     _timer?.cancel();
     final gen = ++_pollGen;
     state = const MonitorState(loading: true);
     await _poll(gen);
-    _timer = Timer.periodic(AppConfig.snapshotInterval, (_) => _poll(gen));
+  }
+
+  void setRefreshInterval(Duration? interval) {
+    _timer?.cancel();
+    _timer = null;
+    if (interval == null || !ref.read(backendConfigProvider).ready) return;
+    final gen = _pollGen;
+    _timer = Timer.periodic(interval, (_) => _poll(gen));
   }
 
   Future<void> _poll(int gen) async {
+    if (!ref.read(backendConfigProvider).ready) return;
     try {
-      final paperApi = ref.read(paperExecutionApiProvider);
-      final liveApi = ref.read(liveTraderApiProvider);
-      const slow = Duration(seconds: 45);
-      final results = await Future.wait([
-        paperApi.monitor().timeout(slow),
-        paperApi.analytics().timeout(slow),
-        liveApi.ops().timeout(slow),
-        liveApi.streamState().timeout(slow),
-      ]);
+      final dash = await ref.read(mobileDashboardApiProvider).dashboard().timeout(
+            const Duration(seconds: 45),
+          );
       if (gen != _pollGen) return;
+      final positions = dash.snapshot.activePositions;
+      var missed = dash.missedOpportunities;
+      if (missed.isEmpty) {
+        try {
+          missed = await ref
+              .read(scannerAuditApiProvider)
+              .missedOpportunities(limit: 50)
+              .timeout(const Duration(seconds: 15));
+        } catch (_) {
+          missed = const [];
+        }
+      }
+      var tradingReadiness = dash.tradingReadiness;
+      if (tradingReadiness == null && dash.integrity.ibkrConnected) {
+        tradingReadiness = TradingReadiness.fromOperationalMonitor(dash.integrity);
+      }
+      RvolHealthReport? rvolHealth;
+      FalseNegativeOutcomesReport? fnOutcomes;
+      try {
+        rvolHealth = await ref
+            .read(scannerAuditApiProvider)
+            .rvolHealth()
+            .timeout(const Duration(seconds: 15));
+      } catch (_) {
+        rvolHealth = state.rvolHealth;
+      }
+      try {
+        fnOutcomes = await ref
+            .read(scannerAuditApiProvider)
+            .falseNegativeOutcomes(limit: 20)
+            .timeout(const Duration(seconds: 15));
+      } catch (_) {
+        fnOutcomes = state.falseNegativeOutcomes;
+      }
       state = MonitorState(
-        snapshot: results[0] as PaperMonitorSnapshot,
-        analytics: results[1] as ExecutionAnalytics,
-        ops: results[2] as OperationalMonitor,
-        streamState: results[3] as StreamState,
+        snapshot: PaperMonitorSnapshot(
+          activePositions: positions,
+          analytics: dash.analytics,
+        ),
+        analytics: dash.analytics,
+        ops: dash.integrity,
+        streamState: dash.streamState,
+        executionReadiness: dash.executionReadiness,
+        currentPositionSlot: dash.currentPositionSlot,
+        missedOpportunities: missed,
+        rvolHealth: rvolHealth,
+        falseNegativeOutcomes: fnOutcomes,
+        tradingReadiness: tradingReadiness,
         loading: false,
       );
     } catch (e) {
@@ -86,6 +149,12 @@ class MonitorRepository extends Notifier<MonitorState> {
           analytics: state.analytics,
           ops: state.ops,
           streamState: state.streamState,
+          executionReadiness: state.executionReadiness,
+          currentPositionSlot: state.currentPositionSlot,
+          missedOpportunities: state.missedOpportunities,
+          rvolHealth: state.rvolHealth,
+          falseNegativeOutcomes: state.falseNegativeOutcomes,
+          tradingReadiness: state.tradingReadiness,
           loading: false,
         );
         return;

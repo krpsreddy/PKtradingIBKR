@@ -1,5 +1,6 @@
 package com.tradingbot.livetrader.execution;
 
+import com.tradingbot.config.PaperExecutionProperties;
 import com.tradingbot.dataintegrity.ExecutionSafetyIntegrator;
 import com.tradingbot.ibkr.IBKRClientService;
 import com.tradingbot.livetrader.LiveTraderDtos;
@@ -34,6 +35,7 @@ public class ExecutionSafetyService {
     private final ObjectProvider<PaperExecutionResearchService> paperResearchServiceProvider;
     private final PaperExecutionRecordRepository paperRepository;
     private final ExecutionSafetyIntegrator dataIntegrityIntegrator;
+    private final PaperExecutionProperties paperExecutionProperties;
 
     @Value("${live-trader.safety.max-daily-loss-r:3.0}")
     private double maxDailyLossR;
@@ -57,11 +59,15 @@ public class ExecutionSafetyService {
         if (runtimeState.isKillSwitchActive()) {
             return SafetyCheckResult.blocked("Kill switch active");
         }
-        if (!ibkrClientService.isConnected()) {
-            return SafetyCheckResult.blocked("IBKR disconnected");
-        }
-        if (!ibkrClientService.isReadyForOrders()) {
-            return SafetyCheckResult.blocked("IBKR not ready");
+        boolean simulatedOnly = paperExecutionProperties.isSimulatedFillsOnly()
+                && paperExecutionProperties.isResearchEnabled();
+        if (!simulatedOnly) {
+            if (!ibkrClientService.isConnected()) {
+                return SafetyCheckResult.blocked("IBKR disconnected");
+            }
+            if (!ibkrClientService.isReadyForOrders()) {
+                return SafetyCheckResult.blocked("IBKR not ready");
+            }
         }
         PaperExecutionResearchService paperResearch = paperResearchServiceProvider.getIfAvailable();
         if (paperResearch != null && paperResearch.activeRecords().size() >= maxOpenPositions) {
@@ -79,7 +85,7 @@ public class ExecutionSafetyService {
             return SafetyCheckResult.blocked("Probe rate limit");
         }
         var dataBlock = dataIntegrityIntegrator.blockReason();
-        if (dataBlock.isPresent()) {
+        if (dataBlock.isPresent() && !simulatedOnly) {
             return SafetyCheckResult.blocked(dataBlock.get());
         }
         return SafetyCheckResult.ok();

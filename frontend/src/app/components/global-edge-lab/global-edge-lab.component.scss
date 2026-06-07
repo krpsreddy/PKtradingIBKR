@@ -76,6 +76,18 @@
 
 .rankings-sub { font-size: 0.625rem; color: #6e7681; }
 
+.stop-load-btn {
+  border-radius: 4px;
+  padding: 4px 12px;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  cursor: pointer;
+  background: rgba(248, 81, 73, 0.15);
+  border: 1px solid rgba(248, 81, 73, 0.45);
+  color: #f85149;
+  &:disabled { opacity: 0.5; }
+}
+
 .refresh-btn, .hydrate-btn, .bulk-btn {
   border-radius: 4px;
   padding: 4px 12px;
@@ -147,6 +159,50 @@
     font-size: 0.6875rem;
     color: #3fb950;
   }
+}
+
+.daily-hydration-toolbar { margin-top: 16px; }
+
+.daily-bulk-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.daily-bulk-msg {
+  margin: 4px 0 0;
+  font-size: 0.625rem;
+  color: #79c0ff;
+}
+
+.daily-hydration-table {
+  .col-check {
+    width: 28px;
+    text-align: center;
+    input { accent-color: #388bfd; }
+  }
+  tr.row-discovery-ready .sym-cell { color: #7ee787; }
+}
+
+.daily-hint {
+  margin: 0;
+  font-size: 0.625rem;
+  color: #6e7681;
+}
+
+.daily-hydration-progress { margin-top: 8px; }
+
+.daily-hydration-table {
+  margin-top: 8px;
+  .col-source { width: 72px; }
+  .loading-label {
+    font-size: 0.5625rem;
+    font-weight: 700;
+    color: #79c0ff;
+    text-transform: uppercase;
+  }
+  .fail-detail { color: #f85149; }
 }
 
 .hydration-table-section { margin-top: 4px; }

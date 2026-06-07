@@ -1,0 +1,30 @@
+@import './historical-bulk-discovery.component.scss';
+
+.daily-hbd .panel-title {
+  color: #7eb8da;
+}
+
+.daily-hbd.bearish .panel-title {
+  color: #e57373;
+}
+
+.clickable {
+  cursor: pointer;
+}
+
+.explain-panel {
+  margin: 4px 0 10px 12px;
+  padding: 8px 10px;
+  border-left: 2px solid rgba(126, 184, 218, 0.5);
+  font-size: 12px;
+}
+
+.explain-panel ul {
+  margin: 4px 0;
+  padding-left: 18px;
+}
+
+.explain-title {
+  font-weight: 600;
+  margin: 0 0 4px;
+}

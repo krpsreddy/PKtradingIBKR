@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/config/backend_config.dart';
+import '../core/navigation/app_shell_tab.dart';
+import '../core/navigation/shell_tab_index_provider.dart';
+import '../services/polling/swing_repository.dart';
 import '../core/theme/pk_theme.dart';
 import '../services/polling/live_trader_repository.dart';
 import '../services/polling/monitor_repository.dart';
@@ -75,6 +78,9 @@ class ConnectionBanner extends ConsumerWidget {
                 onPressed: () async {
                   await ref.read(liveTerminalProvider.notifier).reconnect();
                   await ref.read(monitorProvider.notifier).reconnect();
+                  if (ref.read(shellTabIndexProvider) == AppShellTab.swing.index) {
+                    await ref.read(swingStateProvider.notifier).loadForBestTab();
+                  }
                 },
                 child: const Text('Retry', style: TextStyle(fontSize: 11)),
               ),

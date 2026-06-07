@@ -15,7 +15,7 @@ Future<void> confirmKill(BuildContext context, WidgetRef ref, bool active) async
       backgroundColor: PkTheme.panel,
       title: const Text('Emergency STOP'),
       content: const Text(
-        'Disables scanner and auto execution and attempts to flatten paper positions.',
+        'Disables intraday scanning and auto execution and attempts to flatten paper positions.',
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),

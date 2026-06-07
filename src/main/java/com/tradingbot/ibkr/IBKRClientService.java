@@ -17,6 +17,7 @@ import com.tradingbot.ibkr.connection.VerifiedStreamRegistry;
 import com.tradingbot.ibkr.diagnostics.StreamPipelineDiagnostics;
 import com.tradingbot.ibkr.stream.DynamicLiveStreamOrchestrator;
 import com.tradingbot.services.TradingSymbolService;
+import com.tradingbot.swing.loader.IbkrDailyHistoricalLoader;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
@@ -32,6 +33,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
 @Slf4j
@@ -48,7 +50,9 @@ public class IBKRClientService {
     private final ObjectProvider<SubscriptionManagerService> subscriptionManagerProvider;
     private final ObjectProvider<TradingSymbolService> tradingSymbolServiceProvider;
     private final ObjectProvider<com.tradingbot.paper.PaperExecutionMetricsService> paperMetricsProvider;
+    private final ObjectProvider<com.tradingbot.paper.PaperPositionExitService> paperExitProvider;
     private final ObjectProvider<DynamicLiveStreamOrchestrator> dynamicStreamOrchestratorProvider;
+    private final ObjectProvider<IbkrDailyHistoricalLoader> dailyHistoricalLoaderProvider;
     private final IbkrReadinessGate readinessGate;
     private final VerifiedStreamRegistry verifiedStreamRegistry;
     private final StreamPipelineDiagnostics streamDiagnostics;
@@ -64,6 +68,8 @@ public class IBKRClientService {
     private final AtomicInteger nextOrderId = new AtomicInteger(0);
     private final AtomicBoolean liveSubscribed = new AtomicBoolean(false);
     private final AtomicBoolean marketDataFallbackApplied = new AtomicBoolean(false);
+    private final AtomicBoolean noTickWatchdogFallbackApplied = new AtomicBoolean(false);
+    private final AtomicLong ibkrReadyAtMs = new AtomicLong(0);
     private final AtomicInteger marketDataEntitlementErrors = new AtomicInteger(0);
     private final AtomicInteger reconnectAttempts = new AtomicInteger(0);
     private static final int MAX_RECONNECT_ATTEMPTS = 10;
@@ -94,7 +100,9 @@ public class IBKRClientService {
                              ObjectProvider<SubscriptionManagerService> subscriptionManagerProvider,
                              ObjectProvider<TradingSymbolService> tradingSymbolServiceProvider,
                              ObjectProvider<com.tradingbot.paper.PaperExecutionMetricsService> paperMetricsProvider,
+                             ObjectProvider<com.tradingbot.paper.PaperPositionExitService> paperExitProvider,
                              ObjectProvider<DynamicLiveStreamOrchestrator> dynamicStreamOrchestratorProvider,
+                             ObjectProvider<IbkrDailyHistoricalLoader> dailyHistoricalLoaderProvider,
                              IbkrReadinessGate readinessGate,
                              VerifiedStreamRegistry verifiedStreamRegistry,
                              StreamPipelineDiagnostics streamDiagnostics) {
@@ -105,7 +113,9 @@ public class IBKRClientService {
         this.subscriptionManagerProvider = subscriptionManagerProvider;
         this.tradingSymbolServiceProvider = tradingSymbolServiceProvider;
         this.paperMetricsProvider = paperMetricsProvider;
+        this.paperExitProvider = paperExitProvider;
         this.dynamicStreamOrchestratorProvider = dynamicStreamOrchestratorProvider;
+        this.dailyHistoricalLoaderProvider = dailyHistoricalLoaderProvider;
         this.readinessGate = readinessGate;
         this.verifiedStreamRegistry = verifiedStreamRegistry;
         this.streamDiagnostics = streamDiagnostics;
@@ -345,12 +355,50 @@ public class IBKRClientService {
         return marketDataEntitlementErrors.get();
     }
 
+    /**
+     * When type=1 is configured but no ticks arrive (no 10168), fall back to delayed and re-bootstrap streams.
+     */
+    public void maybeFallbackToDelayedAndResubscribe(int verifiedStreams, int pendingSubscriptions) {
+        if (properties.getMarketDataType() != 1 || marketDataFallbackApplied.get()) {
+            return;
+        }
+        if (verifiedStreams > 0 || pendingSubscriptions <= 0) {
+            return;
+        }
+        long readyForMs = System.currentTimeMillis() - ibkrReadyAtMs.get();
+        if (ibkrReadyAtMs.get() <= 0 || readyForMs < 90_000) {
+            return;
+        }
+        if (!noTickWatchdogFallbackApplied.compareAndSet(false, true)) {
+            return;
+        }
+        log.warn(
+                "No verified IBKR ticks {}s after ready with {} subscriptions — falling back to delayed market data (type 3)",
+                readyForMs / 1000,
+                pendingSubscriptions
+        );
+        if (client != null && client.isConnected()) {
+            client.reqMarketDataType(3);
+            marketDataFallbackApplied.set(true);
+            addConnectionLog("Market data type fallback 1→3 (no ticks watchdog)");
+        }
+        subscriptionManagerProvider.ifAvailable(mgr -> {
+            mgr.clearAll();
+            dynamicStreamOrchestratorProvider.ifAvailable(orch -> {
+                if (orch.isDynamicEnabled()) {
+                    orch.bootstrapAfterReady();
+                }
+            });
+        });
+    }
+
     private void finalizeIbkrReady() {
         if (!ready.compareAndSet(false, true)) {
             return;
         }
         streamDiagnostics.recordPhase(IbkrConnectionPhase.IBKR_READY);
         streamDiagnostics.recordLifecycle("IBKR_READY", "market data bootstrap");
+        ibkrReadyAtMs.set(System.currentTimeMillis());
         int dataType = properties.getMarketDataType();
         client.reqMarketDataType(dataType);
         log.info("IBKR_READY — market data type {} (1=live, 3=delayed)", dataType);
@@ -464,17 +512,56 @@ public class IBKRClientService {
     }
 
     void onHistoricalBar(int reqId, com.ib.client.Bar bar) {
+        IbkrDailyHistoricalLoader dailyLoader = dailyHistoricalLoaderProvider.getIfAvailable();
+        if (dailyLoader != null && dailyLoader.isDailyRequest(reqId)) {
+            dailyLoader.onHistoricalBar(reqId, bar);
+            return;
+        }
         historicalDataService.onHistoricalBar(reqId, bar);
     }
 
     void onHistoricalDataEnd(int reqId) {
+        IbkrDailyHistoricalLoader dailyLoader = dailyHistoricalLoaderProvider.getIfAvailable();
+        if (dailyLoader != null && dailyLoader.isDailyRequest(reqId)) {
+            dailyLoader.onHistoricalDataEnd(reqId);
+            return;
+        }
         historicalDataService.onHistoricalDataEnd(reqId);
         continueHistoricalBatch();
     }
 
     void onHistoricalFailed(int reqId) {
+        IbkrDailyHistoricalLoader dailyLoader = dailyHistoricalLoaderProvider.getIfAvailable();
+        if (dailyLoader != null && dailyLoader.isDailyRequest(reqId)) {
+            dailyLoader.onHistoricalFailed(reqId);
+            return;
+        }
         historicalDataService.onHistoricalFailed(reqId);
         continueHistoricalBatch();
+    }
+
+    public boolean isDailyHistoricalRequest(int reqId) {
+        IbkrDailyHistoricalLoader dailyLoader = dailyHistoricalLoaderProvider.getIfAvailable();
+        return dailyLoader != null && dailyLoader.isDailyRequest(reqId);
+    }
+
+    public void requestDailyHistorical(int reqId, Contract contract, String duration) {
+        if (client == null || !client.isConnected()) {
+            onHistoricalFailed(reqId);
+            return;
+        }
+        client.reqHistoricalData(
+                reqId,
+                contract,
+                "",
+                duration != null ? duration : "1 Y",
+                "1 day",
+                "TRADES",
+                1,
+                1,
+                false,
+                null
+        );
     }
 
     private void continueHistoricalBatch() {
@@ -689,8 +776,12 @@ public class IBKRClientService {
         return nextOrderId.getAndIncrement();
     }
 
-    void onOrderFilled(int orderId, double avgFillPrice) {
-        paperMetricsProvider.ifAvailable(m -> m.onOrderFilled(orderId, avgFillPrice));
+    void onOrderFilled(int orderId, double avgFillPrice, long permId) {
+        paperMetricsProvider.ifAvailable(m -> m.onOrderFilled(orderId, avgFillPrice, permId));
+    }
+
+    void onOrderStatus(int orderId, String status) {
+        paperExitProvider.ifAvailable(s -> s.onExitOrderStatus(orderId, status));
     }
 
     public boolean isIbkrReady() {
@@ -756,7 +847,7 @@ public class IBKRClientService {
     }
 
     public void cancelSymbolSubscription(String symbol, int tickerId) {
-        if (client != null && client.isConnected()) {
+        if (client != null && client.isConnected() && tickerSymbols.containsKey(tickerId)) {
             client.cancelMktData(tickerId);
         }
         tickerSymbols.remove(tickerId);

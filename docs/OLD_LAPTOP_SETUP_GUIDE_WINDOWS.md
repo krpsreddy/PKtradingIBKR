@@ -282,7 +282,59 @@ Use **PowerShell** scripts (native Windows).
 Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 ```
 
-### 10.2 Paper runtime (8180)
+### 10.2 Production (recommended — fat JAR, no Maven at runtime)
+
+**Easiest: one folder from your Mac** (no Maven/Node on laptop):
+
+On the Mac (build machine):
+
+```bash
+cd ~/IdeaProjects/pktradingIBKR
+chmod +x scripts/package-windows-bundle.sh
+./scripts/package-windows-bundle.sh
+```
+
+Copy **`dist/pk-windows-production.zip`** to the laptop, extract to e.g. **`F:\StartTradingApp`** (entire folder).  
+Read **`README-FIRST.txt`** inside. Config is bundled automatically: **`config\application-local.properties`**  
+(from your Mac `src\main\resources\application-local.properties` when you run the packager). Edit only if the laptop uses a different DB password.
+
+**Start on Windows:** double-click **`Start-PK-Trading.bat`** only (do **not** run `.ps1` from Git Bash — bash strips `$` and breaks scripts).
+
+| Method | What |
+|--------|------|
+| Double-click **`Start-PK-Trading.bat`** | Backend + web UI |
+| Double-click **`Start-PK-Backend-Only.bat`** | API only (port 8180) |
+| Double-click **`Stop-PK-Trading.bat`** | Stop ports 8180/4300 |
+| PowerShell `powershell.exe -File .\run-production.ps1` | Same as .bat |
+
+**Build on the laptop** (optional, needs Maven + Node):
+
+```powershell
+cd F:\StartTradingApp
+.\build-production.ps1
+```
+
+Produces `target\pktradingIBKR-1.0.0-SNAPSHOT.jar` and `frontend\dist\`.
+
+- Backend API: http://localhost:8180  
+- Web UI: http://localhost:4300/replay-lab  
+- IBKR Gateway paper: port **4002** (set before start: `$env:IBKR_PORT = "4002"`)
+
+**Logs:**
+
+```powershell
+Get-Content logs\evolution-runtime.log -Wait
+# or double-click View-Logs.bat
+Select-String " ERROR " logs\evolution-runtime.log
+```
+
+**Stop:**
+
+```powershell
+.\stop-backends.ps1
+```
+
+### 10.3 Dev / Maven runtime (8180) — optional
 
 ```powershell
 cd C:\Users\YourName\IdeaProjects\pktradingIBKR
@@ -299,13 +351,13 @@ Log: `logs\paper-runtime.log`
 
 Log: `logs\live-runtime.log`
 
-### 10.4 Both
+### 10.5 Both
 
 ```powershell
 .\start-all.ps1
 ```
 
-### 10.5 Foreground (see console output)
+### 10.6 Foreground (see console output)
 
 ```powershell
 $env:SPRING_PROFILES_ACTIVE = "paper"
@@ -322,14 +374,14 @@ Invoke-RestMethod http://localhost:8180/api/live-trader/stream-debug | ConvertTo
 
 Healthy: `ibkrStreaming: true`, `symbolsStreaming` > 0, `marketDataEntitlementErrors: 0`.
 
-### 10.7 View logs / errors
+### 10.8 View logs / errors (Maven scripts)
 
 ```powershell
 Get-Content logs\paper-runtime.log -Wait
 Select-String " ERROR " logs\paper-runtime.log
 ```
 
-### 10.8 Stop backend
+### 10.9 Stop backend
 
 ```powershell
 .\stop-backends.ps1

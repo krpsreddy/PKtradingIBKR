@@ -7,11 +7,13 @@ import org.springframework.web.client.RestTemplate;
 
 @Configuration
 @EnableConfigurationProperties({
+        com.tradingbot.swing.portfolio.SwingPortfolioProperties.class,
         IBKRProperties.class,
         TelegramProperties.class,
         TradingProperties.class,
         AiProperties.class,
-        PaperExecutionProperties.class
+        PaperExecutionProperties.class,
+        SwingDailyProperties.class
 })
 public class ApplicationConfig {
 

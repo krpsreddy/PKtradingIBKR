@@ -53,6 +53,10 @@ public class StreamHealthOrchestrator {
         }
         verifyPendingSubscriptions();
         purgeGhosts();
+        ibkrClientService.maybeFallbackToDelayedAndResubscribe(
+                verifiedStreams.verifiedCount(),
+                subscriptionManager.registrySubscriptionCount()
+        );
         if (properties.isAutoRecover()) {
             recoverUnhealthyStreams();
         }

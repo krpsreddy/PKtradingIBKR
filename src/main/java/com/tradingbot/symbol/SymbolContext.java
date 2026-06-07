@@ -37,6 +37,10 @@ public class SymbolContext {
     private volatile Double liveEstimatedRvol;
     private volatile Double liveBodyStrength;
     private volatile Long avgDailyVolume;
+    /** Phase 237.5 — canonical daily swing hydration baselines */
+    private volatile Long dailyAvgVolume20d;
+    private volatile Long dailyAvgVolume50d;
+    private volatile String rvolBaselineSource;
     private volatile boolean openScoutFired;
     private volatile boolean openScoutActive;
     private volatile boolean openScoutFailed;

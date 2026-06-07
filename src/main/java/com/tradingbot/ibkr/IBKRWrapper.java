@@ -18,6 +18,7 @@ public class IBKRWrapper extends DefaultEWrapper {
     private final AtomicInteger marketDataSubscriptionNotes = new AtomicInteger(0);
     private final AtomicBoolean marketDataSubscriptionNoteLogged = new AtomicBoolean(false);
     private final AtomicBoolean tickerCapNoteLogged = new AtomicBoolean(false);
+    private final AtomicBoolean competingSessionNoteLogged = new AtomicBoolean(false);
 
     public IBKRWrapper(IBKRClientService clientService, HistoricalDataService historicalDataService) {
         this.clientService = clientService;
@@ -51,8 +52,9 @@ public class IBKRWrapper extends DefaultEWrapper {
     public void orderStatus(int orderId, String status, Decimal filled, Decimal remaining,
                             double avgFillPrice, long permId, int parentId, double lastFillPrice,
                             int clientId, String whyHeld, double mktCapPrice) {
+        clientService.onOrderStatus(orderId, status);
         if ("Filled".equalsIgnoreCase(status) && avgFillPrice > 0) {
-            clientService.onOrderFilled(orderId, avgFillPrice);
+            clientService.onOrderFilled(orderId, avgFillPrice, permId);
         }
     }
 
@@ -90,13 +92,14 @@ public class IBKRWrapper extends DefaultEWrapper {
             clientService.onMaxTickersReached();
             return;
         }
-        if (errorCode == 10089) {
+        if (errorCode == 10089 || errorCode == 10167) {
             int n = marketDataSubscriptionNotes.incrementAndGet();
-            log.debug("IBKR market data note [{}] (#{}): {}", errorCode, n, errorMsg);
+            log.debug("IBKR market data note [{}] id={} (#{}): {}", errorCode, id, n, errorMsg);
             if (marketDataSubscriptionNoteLogged.compareAndSet(false, true)) {
                 log.info(
-                        "IBKR: no live API market-data subscription for requested symbols — delayed quotes used (code 10089). "
-                                + "Use ibkr.market-data-type=3 or add subscriptions in TWS/Gateway."
+                        "IBKR: no live market-data subscription for some symbols — using delayed quotes "
+                                + "(codes 10089/10167). Evolution uses ibkr.market-data-type=3; enable "
+                                + "'Delayed market data' in TWS API settings, or set type=1 with live subs."
                 );
             }
             return;
@@ -105,7 +108,24 @@ public class IBKRWrapper extends DefaultEWrapper {
             clientService.onMarketDataEntitlementError(id, errorMsg);
             return;
         }
-        if (historicalDataService.isHistoricalRequest(id)) {
+        if (errorCode == 10197 || isSessionIpConflict(errorCode, errorMsg)) {
+            log.debug("IBKR session conflict [{}] id={}: {}", errorCode, id, errorMsg);
+            if (competingSessionNoteLogged.compareAndSet(false, true)) {
+                log.warn(
+                        "IBKR historical/session conflict (code {}): {} — this is NOT multiple API clients; "
+                                + "IBKR allows many API connections to one TWS. It usually means a second brokerage "
+                                + "login (TWS and Gateway both open, IBKR mobile, Client Portal, or saved profile "
+                                + "paper-gateway on :4002 while TWS runs on :7497). Use one login only; align "
+                                + "ibkr.port and data/broker-last-profile.txt with that process.",
+                        errorCode, errorMsg
+                );
+            }
+            if (clientService.isDailyHistoricalRequest(id) || historicalDataService.isHistoricalRequest(id)) {
+                clientService.onHistoricalFailed(id);
+            }
+            return;
+        }
+        if (clientService.isDailyHistoricalRequest(id) || historicalDataService.isHistoricalRequest(id)) {
             log.warn("IBKR historical data error [{}]: {}", errorCode, errorMsg);
             clientService.onHistoricalFailed(id);
             return;
@@ -116,11 +136,26 @@ public class IBKRWrapper extends DefaultEWrapper {
             return;
         }
         if (errorCode == 502) {
-            log.error("IBKR connection failed: {}", errorMsg);
+            log.warn("IBKR not connected (TWS/Gateway offline?): {}", errorMsg);
             clientService.onDisconnected();
             return;
         }
+        // Harmless: cancel/unsubscribe for a tickerId IBKR no longer tracks (stream rotation / reconnect)
+        if (errorCode == 300 && errorMsg != null && errorMsg.contains("Can't find EId")) {
+            log.debug("IBKR stale ticker id={}: {}", id, errorMsg);
+            return;
+        }
         log.warn("IBKR error id={} code={}: {}", id, errorCode, errorMsg);
+    }
+
+    private static boolean isSessionIpConflict(int errorCode, String errorMsg) {
+        if (errorMsg == null) {
+            return false;
+        }
+        String lower = errorMsg.toLowerCase();
+        return errorCode == 162
+                || lower.contains("different ip address")
+                || lower.contains("competing live session");
     }
 
     @Override

@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/theme/pk_theme.dart';
+import '../models/broker_connection_status.dart';
 import '../models/broker_profile.dart';
 import '../services/polling/broker_repository.dart';
+import '../services/polling/monitor_repository.dart';
 
 /// Compact IBKR broker status + PAPER/LIVE switch (matches web terminal panel).
 class BrokerStatusPanel extends ConsumerWidget {
@@ -12,7 +14,11 @@ class BrokerStatusPanel extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final b = ref.watch(brokerConnectionProvider);
-    final status = b.status;
+    final ops = ref.watch(monitorProvider).ops;
+    final status = b.status ??
+        (ops != null && ops.ibkrConnected
+            ? BrokerConnectionStatus.fromOperationalMonitor(ops)
+            : null);
     final connected = status?.connected ?? false;
     final isLive = status?.brokerMode == BrokerMode.live;
     final dotColor = !connected
@@ -110,13 +116,19 @@ class BrokerStatusPanel extends ConsumerWidget {
               fontWeight: isLive ? FontWeight.w600 : FontWeight.normal,
             ),
           ),
-          if (b.error != null) ...[
+          if (b.error != null && !connected) ...[
             const SizedBox(height: 4),
             Text(
               b.error!,
               style: const TextStyle(fontSize: 10, color: PkTheme.red),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
+            ),
+          ] else if (b.statusFromFallback) ...[
+            const SizedBox(height: 4),
+            const Text(
+              'Broker API slow — status from dashboard',
+              style: TextStyle(fontSize: 10, color: PkTheme.yellow),
             ),
           ],
         ],

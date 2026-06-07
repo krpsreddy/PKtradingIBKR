@@ -6,17 +6,19 @@ import '../../core/config/app_config.dart';
 import '../../core/config/backend_config.dart';
 import '../../core/util/api_errors.dart';
 import '../../models/live_trader_snapshot.dart';
+import '../../models/paper_position.dart';
 import '../../models/quote.dart';
 import '../../models/portfolio_state.dart';
 import '../../models/runtime_controls.dart';
 import '../../models/tier1_snapshot.dart';
 import '../api/live_trader_api.dart';
+import '../api/mobile_dashboard_api.dart';
 import '../api/paper_execution_api.dart';
 import '../api/quotes_api.dart';
-import '../quote/quote_cache.dart';
-import '../selection/selected_opportunity_state.dart';
 
-/// Aggregated live terminal state — backend is source of truth.
+bool _backendReady(Ref ref) => ref.read(backendConfigProvider).ready;
+
+/// Phase 231 — viewer mode: reads cached dashboard only (no scan/quote polling).
 class LiveTerminalState {
   const LiveTerminalState({
     this.tier1,
@@ -27,9 +29,10 @@ class LiveTerminalState {
     this.quoteDelayed = false,
     this.loading = true,
     this.error,
-    this.lastTier1At,
-    this.lastSnapshotAt,
+    this.lastDashboardAt,
     this.portfolio,
+    this.dashboardGeneratedAt,
+    this.analytics,
   });
 
   final Tier1Snapshot? tier1;
@@ -40,9 +43,10 @@ class LiveTerminalState {
   final bool quoteDelayed;
   final bool loading;
   final String? error;
-  final DateTime? lastTier1At;
-  final DateTime? lastSnapshotAt;
+  final DateTime? lastDashboardAt;
   final PortfolioState? portfolio;
+  final int? dashboardGeneratedAt;
+  final ExecutionAnalytics? analytics;
 
   LiveTerminalState copyWith({
     Tier1Snapshot? tier1,
@@ -53,9 +57,10 @@ class LiveTerminalState {
     bool? quoteDelayed,
     bool? loading,
     String? error,
-    DateTime? lastTier1At,
-    DateTime? lastSnapshotAt,
+    DateTime? lastDashboardAt,
     PortfolioState? portfolio,
+    int? dashboardGeneratedAt,
+    ExecutionAnalytics? analytics,
     bool clearError = false,
   }) =>
       LiveTerminalState(
@@ -67,24 +72,24 @@ class LiveTerminalState {
         quoteDelayed: quoteDelayed ?? this.quoteDelayed,
         loading: loading ?? this.loading,
         error: clearError ? null : (error ?? this.error),
-        lastTier1At: lastTier1At ?? this.lastTier1At,
-        lastSnapshotAt: lastSnapshotAt ?? this.lastSnapshotAt,
+        lastDashboardAt: lastDashboardAt ?? this.lastDashboardAt,
         portfolio: portfolio ?? this.portfolio,
+        dashboardGeneratedAt: dashboardGeneratedAt ?? this.dashboardGeneratedAt,
+        analytics: analytics ?? this.analytics,
       );
 }
 
 class LiveTraderRepository extends Notifier<LiveTerminalState> {
-  final QuoteCache _quoteCache = QuoteCache();
-  Timer? _tier1Timer;
-  Timer? _liveScanTimer;
-  Timer? _snapshotTimer;
+  /// Always-on viewer refresh (backend publishes cache every 5s).
+  Timer? _dashboardTimer;
   Timer? _quoteTimer;
   bool _disposed = false;
   int _bootGen = 0;
 
   LiveTraderApi get _api => ref.read(liveTraderApiProvider);
-  QuotesApi get _quotesApi => ref.read(quotesApiProvider);
+  MobileDashboardApi get _dashboardApi => ref.read(mobileDashboardApiProvider);
   PaperExecutionApi get _paperApi => ref.read(paperExecutionApiProvider);
+  QuotesApi get _quotesApi => ref.read(quotesApiProvider);
 
   @override
   LiveTerminalState build() {
@@ -100,146 +105,72 @@ class LiveTraderRepository extends Notifier<LiveTerminalState> {
     return const LiveTerminalState(loading: true);
   }
 
-  /// Reconnect after API base URL change (avoids provider invalidate hang).
-  Future<void> reconnect() async {
-    _cancelTimers();
-    _quoteCache.clear();
-    final gen = ++_bootGen;
-    state = state.copyWith(loading: true, clearError: true);
-    await _bootstrap(gen);
+  /// Phase 231 — legacy hook; dashboard polling is always on after connect.
+  void setViewerRefreshInterval(Duration? interval) {
+    if (interval != null && _backendReady(ref)) {
+      unawaited(refreshDashboard());
+    }
   }
 
-  Future<void> _bootstrap(int gen) async {
+  void _startDashboardPolling() {
+    _dashboardTimer?.cancel();
+    _dashboardTimer = Timer.periodic(
+      AppConfig.intradayRefreshInterval,
+      (_) => refreshDashboard(),
+    );
+  }
+
+  /// Live IBKR marks for visible symbols (intraday / positions tabs).
+  void setQuoteRefreshInterval(Duration? interval) {
+    _quoteTimer?.cancel();
+    _quoteTimer = null;
+    if (interval != null) {
+      unawaited(refreshQuotes());
+      _quoteTimer = Timer.periodic(interval, (_) => refreshQuotes());
+    }
+  }
+
+  Future<void> reconnect() async {
+    if (!_backendReady(ref)) return;
+    _dashboardTimer?.cancel();
+    _quoteTimer?.cancel();
+    final gen = ++_bootGen;
+    state = state.copyWith(loading: true, clearError: true);
+    await refreshDashboard(gen: gen);
+    _startDashboardPolling();
+    await refreshQuotes(gen: gen);
+  }
+
+  Future<void> refreshDashboard({int? gen}) async {
+    if (!_backendReady(ref)) return;
+    final g = gen ?? _bootGen;
     try {
-      final rt = await _api.runtime().timeout(const Duration(seconds: 25));
-      if (_disposed || gen != _bootGen) return;
-      state = state.copyWith(runtime: rt, loading: false, clearError: true);
-      _startPolling();
+      final dash = await _dashboardApi.dashboard().timeout(const Duration(seconds: 25));
+      if (_disposed || g != _bootGen) return;
+      state = LiveTerminalState(
+        tier1: dash.tier1,
+        liveScan: dash.liveScan,
+        snapshot: dash.snapshot,
+        runtime: dash.runtime,
+        loading: false,
+        lastDashboardAt: DateTime.now(),
+        dashboardGeneratedAt: dash.generatedAt,
+        analytics: dash.analytics,
+        quotes: state.quotes,
+        quoteDelayed: state.quoteDelayed,
+      );
+      unawaited(refreshQuotes(gen: g));
     } catch (e) {
-      if (_disposed || gen != _bootGen) return;
+      if (_disposed || g != _bootGen) return;
       final msg = e is TimeoutException
           ? 'Connection timed out'
           : (e is Exception ? e.toString().replaceFirst('Exception: ', '') : '$e');
+      final hasCache = state.tier1 != null || state.snapshot != null;
+      if (isTransientApiError(e) && hasCache) return;
       state = state.copyWith(
         loading: false,
-        error: 'Backend unreachable: $msg',
+        error: hasCache ? friendlyApiError(e) : 'Backend unreachable: $msg',
       );
-    }
-  }
-
-  void _startPolling() {
-    _tier1Timer?.cancel();
-    _snapshotTimer?.cancel();
-    _quoteTimer?.cancel();
-
-    _tier1Timer = Timer.periodic(AppConfig.tier1Interval, (_) => _pollTier1());
-    _liveScanTimer =
-        Timer.periodic(AppConfig.scannerInterval, (_) => _pollLiveScan());
-    _snapshotTimer =
-        Timer.periodic(AppConfig.snapshotInterval, (_) => _pollSnapshot());
-    _quoteTimer = Timer.periodic(AppConfig.quotesInterval, (_) => _pollQuotes());
-
-    _pollTier1();
-    _pollLiveScan();
-    _pollSnapshot();
-    _pollQuotes();
-  }
-
-  Future<void> _pollLiveScan() async {
-    if (!(state.runtime?.scanningEnabled ?? true)) return;
-    try {
-      final scan = await _api.liveScan(limit: AppConfig.scannerRowLimit);
-      if (_disposed) return;
-      state = state.copyWith(liveScan: scan, clearError: true);
-      _pollQuotes();
-    } catch (e) {
-      _onPollError(e, hasCachedData: state.liveScan != null || state.tier1 != null);
-    }
-  }
-
-  Future<void> _pollTier1() async {
-    if (!(state.runtime?.scanningEnabled ?? true)) return;
-    try {
-      final t1 = await _api.tier1();
-      if (_disposed) return;
-      state = state.copyWith(
-        tier1: t1,
-        lastTier1At: DateTime.now(),
-        clearError: true,
-      );
-      _pollQuotes();
-    } catch (e) {
-      _onPollError(e, hasCachedData: state.tier1 != null);
-    }
-  }
-
-  Future<void> _pollSnapshot() async {
-    if (!(state.runtime?.scanningEnabled ?? true)) return;
-    try {
-      final snap = await _api.snapshot();
-      PortfolioState? portfolio;
-      try {
-        portfolio = await _api.portfolioState();
-      } catch (_) {}
-      if (_disposed) return;
-      state = state.copyWith(
-        snapshot: snap,
-        runtime: snap.runtime,
-        portfolio: portfolio,
-        lastSnapshotAt: DateTime.now(),
-        clearError: true,
-      );
-    } catch (e) {
-      _onPollError(e, hasCachedData: state.snapshot != null);
-    }
-  }
-
-  void _onPollError(Object e, {required bool hasCachedData}) {
-    if (isTransientApiError(e) && hasCachedData) {
-      return;
-    }
-    state = state.copyWith(error: friendlyApiError(e));
-  }
-
-  List<String> _visibleSymbols() {
-    final syms = <String>{};
-    final scan = state.liveScan ?? state.tier1;
-    if (scan?.dominant != null) syms.add(scan!.dominant!.symbol);
-    for (final o in scan?.topRanked ?? const []) {
-      syms.add(o.symbol);
-    }
-    final t1 = state.tier1;
-    if (t1?.dominant != null) syms.add(t1!.dominant!.symbol);
-    for (final o in t1?.topRanked ?? const []) {
-      syms.add(o.symbol);
-    }
-    for (final p in state.snapshot?.activePositions ?? const []) {
-      syms.add(p.symbol);
-    }
-    for (final b in state.snapshot?.topBearishOpportunities ?? const []) {
-      syms.add(b.symbol);
-    }
-    final manual = ref.read(selectedOpportunityNotifierProvider).manualSymbol;
-    if (manual != null && manual.isNotEmpty) {
-      syms.add(manual);
-    }
-    return syms.take(32).toList();
-  }
-
-  Future<void> _pollQuotes() async {
-    final symbols = _visibleSymbols();
-    if (symbols.isEmpty) return;
-    try {
-      final batch = await _quotesApi.fetch(symbols);
-      _quoteCache.apply(batch, ok: true);
-      if (_disposed) return;
-      state = state.copyWith(
-        quotes: _quoteCache.snapshot,
-        quoteDelayed: _quoteCache.delayed,
-      );
-    } catch (_) {
-      _quoteCache.apply({}, ok: false);
-      state = state.copyWith(quoteDelayed: true);
     }
   }
 
@@ -251,14 +182,7 @@ class LiveTraderRepository extends Notifier<LiveTerminalState> {
         await _paperApi.setMode(next.executionMode);
       }
       state = state.copyWith(runtime: rt, clearError: true);
-      if (!rt.scanningEnabled) {
-        _tier1Timer?.cancel();
-        _liveScanTimer?.cancel();
-        _snapshotTimer?.cancel();
-        _quoteTimer?.cancel();
-      } else {
-        _startPolling();
-      }
+      await refreshDashboard();
     } catch (e) {
       state = state.copyWith(error: e.toString());
     }
@@ -306,42 +230,68 @@ class LiveTraderRepository extends Notifier<LiveTerminalState> {
 
   Future<void> activateKillSwitch() async {
     await _api.killSwitch();
-    final rt = await _api.runtime();
-    state = state.copyWith(runtime: rt, clearError: true);
-    _cancelTimers();
+    await refreshDashboard();
+    _dashboardTimer?.cancel();
   }
 
   Future<void> resetKillSwitch() async {
     await _api.resetKillSwitch();
-    final rt = await _api.runtime();
-    state = state.copyWith(runtime: rt, clearError: true);
-    _startPolling();
+    await refreshDashboard();
   }
 
   Future<void> refreshNow() async {
-    if (state.loading) {
-      await reconnect();
-      return;
-    }
-    await Future.wait([_pollTier1(), _pollLiveScan(), _pollSnapshot(), _pollQuotes()]);
+    if (!_backendReady(ref)) return;
+    await refreshDashboard();
+    await refreshQuotes();
   }
 
-  void _cancelTimers() {
-    _tier1Timer?.cancel();
-    _liveScanTimer?.cancel();
-    _snapshotTimer?.cancel();
-    _quoteTimer?.cancel();
-    _tier1Timer = null;
-    _liveScanTimer = null;
-    _snapshotTimer = null;
-    _quoteTimer = null;
+  Future<void> refreshQuotes({int? gen}) async {
+    if (!_backendReady(ref)) return;
+    final g = gen ?? _bootGen;
+    final symbols = _symbolsForQuotes();
+    if (symbols.isEmpty) return;
+    try {
+      final batch = await _quotesApi.fetch(symbols).timeout(const Duration(seconds: 12));
+      if (_disposed || g != _bootGen) return;
+      final delayed = batch.values.any((q) => q.stale);
+      state = state.copyWith(quotes: batch, quoteDelayed: delayed, clearError: true);
+    } catch (e) {
+      if (_disposed || g != _bootGen) return;
+      if (isTransientApiError(e) && state.quotes.isNotEmpty) return;
+      state = state.copyWith(quoteDelayed: true);
+    }
+  }
+
+  List<String> _symbolsForQuotes() {
+    final out = <String>{};
+    void addTier(Tier1Snapshot? t) {
+      if (t == null) return;
+      if (t.dominant != null) out.add(t.dominant!.symbol);
+      for (final o in t.topRanked) {
+        out.add(o.symbol);
+      }
+      for (final o in t.degrading) {
+        out.add(o.symbol);
+      }
+    }
+    addTier(state.tier1);
+    addTier(state.liveScan);
+    for (final p in state.snapshot?.activePositions ?? const []) {
+      out.add(p.symbol);
+    }
+    for (final b in state.snapshot?.topBearishOpportunities ?? const []) {
+      out.add(b.symbol);
+    }
+    return out.where((s) => s.isNotEmpty).toList();
   }
 
   void _dispose() {
     _disposed = true;
     _bootGen++;
-    _cancelTimers();
-    _quoteCache.clear();
+    _dashboardTimer?.cancel();
+    _dashboardTimer = null;
+    _quoteTimer?.cancel();
+    _quoteTimer = null;
   }
 }
 
@@ -350,7 +300,6 @@ final liveTerminalProvider =
   LiveTraderRepository.new,
 );
 
-/// Quote for a single symbol — rebuilds only quote slice consumers.
 final symbolQuoteProvider = Provider.family<SymbolQuote?, String>((ref, sym) {
   return ref.watch(liveTerminalProvider).quotes[sym.toUpperCase()];
 });

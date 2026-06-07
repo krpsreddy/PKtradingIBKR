@@ -3,7 +3,7 @@
     <div>
       <a routerLink="/" class="back-link">← Research home</a>
       <h1>AUTONOMOUS STRATEGY DISCOVERY LAB</h1>
-      <p class="subtitle">Phase 206 · bullish continuation vs bearish breakdown discovery · research only</p>
+      <p class="subtitle">5m + Daily discovery · research only (Daily = Phase 224 swing intelligence)</p>
     </div>
   </header>
 
@@ -18,13 +18,28 @@
       Bullish Discovery
     </button>
     <button type="button" class="ad-tab" [class.active]="activeTab === 'bearish-discovery'" (click)="setTab('bearish-discovery')">
-      Bearish Discovery
+      Bearish Discovery (5m)
+    </button>
+    <button type="button" class="ad-tab" [class.active]="activeTab === 'daily-bullish'" (click)="setTab('daily-bullish')">
+      Daily Discovery
+    </button>
+    <button type="button" class="ad-tab" [class.active]="activeTab === 'daily-bearish'" (click)="setTab('daily-bearish')">
+      Daily Bearish
     </button>
     <button type="button" class="ad-tab" [class.active]="activeTab === 'regime-intelligence'" (click)="setTab('regime-intelligence')">
       Execution Telemetry (60D)
     </button>
     <button type="button" class="ad-tab" [class.active]="activeTab === 'explainable'" (click)="setTab('explainable')">
       Explainable Regimes
+    </button>
+    <button type="button" class="ad-tab" [class.active]="activeTab === 'daily-explainable'" (click)="setTab('daily-explainable')">
+      Daily Explainable Regimes
+    </button>
+    <button type="button" class="ad-tab" [class.active]="activeTab === 'daily-bullish-intel'" (click)="setTab('daily-bullish-intel')">
+      Daily Bullish Intelligence
+    </button>
+    <button type="button" class="ad-tab" [class.active]="activeTab === 'daily-bearish-intel'" (click)="setTab('daily-bearish-intel')">
+      Daily Bearish Intelligence
     </button>
     <button type="button" class="ad-tab" [class.active]="activeTab === 'exit-validation'" (click)="setTab('exit-validation')">
       Exit Validation
@@ -39,6 +54,14 @@
     <app-historical-bulk-discovery direction="bearish" />
   }
 
+  @if (activeTab === 'daily-bullish') {
+    <app-daily-bulk-discovery direction="bullish" />
+  }
+
+  @if (activeTab === 'daily-bearish') {
+    <app-daily-bulk-discovery direction="bearish" />
+  }
+
   @if (activeTab === 'regime-intelligence') {
     <app-regime-intelligence-60d />
   }
@@ -49,6 +72,18 @@
     } @else if (exitValidationPanel) {
       <ng-container *ngComponentOutlet="exitValidationPanel" />
     }
+  }
+
+  @if (activeTab === 'daily-explainable') {
+    <app-daily-explainable-regimes />
+  }
+
+  @if (activeTab === 'daily-bullish-intel') {
+    <app-daily-bullish-intelligence />
+  }
+
+  @if (activeTab === 'daily-bearish-intel') {
+    <app-daily-bearish-intelligence />
   }
 
   @if (activeTab === 'explainable') {
