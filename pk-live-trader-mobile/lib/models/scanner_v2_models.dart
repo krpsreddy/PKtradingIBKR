@@ -1,0 +1,423 @@
+/// Models for the Scanner v2 web UI API. Values are copied from the JSON;
+/// missing fields stay absent and are never invented.
+class ScannerV2StatusResponse {
+  const ScannerV2StatusResponse({
+    required this.runner,
+    required this.market,
+    required this.latest,
+    required this.rows,
+    required this.pastRuns,
+    required this.scorePartLabels,
+    this.settings = const ScannerUiApiSettings(),
+    this.grokNews = const GrokNewsStatus(),
+  });
+
+  final ScannerRunnerStatus runner;
+  final ScannerMarketInfo market;
+  final ScannerLatest latest;
+  final List<ScannerV2Row> rows;
+  final List<ScannerPastRun> pastRuns;
+  final Map<String, String> scorePartLabels;
+  final ScannerUiApiSettings settings;
+  final GrokNewsStatus grokNews;
+
+  factory ScannerV2StatusResponse.fromJson(Map<String, dynamic> json) {
+    final labelsRaw = json['score_part_labels'];
+    final labels = <String, String>{};
+    if (labelsRaw is Map) {
+      labelsRaw.forEach((k, v) {
+        if (v != null) labels[k.toString()] = v.toString();
+      });
+    }
+    return ScannerV2StatusResponse(
+      runner: ScannerRunnerStatus.fromJson(
+        json['runner'] is Map<String, dynamic>
+            ? json['runner'] as Map<String, dynamic>
+            : const {},
+      ),
+      market: ScannerMarketInfo.fromJson(
+        json['market'] is Map<String, dynamic>
+            ? json['market'] as Map<String, dynamic>
+            : const {},
+      ),
+      latest: ScannerLatest.fromJson(
+        json['latest'] is Map<String, dynamic>
+            ? json['latest'] as Map<String, dynamic>
+            : const {},
+      ),
+      rows: [
+        for (final item
+            in (json['rows'] is List ? json['rows'] as List : const []))
+          if (item is Map<String, dynamic>) ScannerV2Row(item),
+      ],
+      pastRuns: [
+        for (final item in (json['past_runs'] is List
+            ? json['past_runs'] as List
+            : const []))
+          if (item is Map<String, dynamic>) ScannerPastRun.fromJson(item),
+      ],
+      scorePartLabels: labels,
+      settings: ScannerUiApiSettings.fromJson(
+        json['settings'] is Map<String, dynamic>
+            ? json['settings'] as Map<String, dynamic>
+            : const {},
+      ),
+      grokNews: GrokNewsStatus.fromJson(
+        json['grok_news'] is Map<String, dynamic>
+            ? json['grok_news'] as Map<String, dynamic>
+            : const {},
+      ),
+    );
+  }
+}
+
+/// Mirrors GET/POST /api/settings. Default is off.
+class ScannerUiApiSettings {
+  const ScannerUiApiSettings({this.grokNewsCheck = false});
+
+  final bool grokNewsCheck;
+
+  factory ScannerUiApiSettings.fromJson(Map<String, dynamic> json) {
+    return ScannerUiApiSettings(
+      grokNewsCheck: json['grok_news_check'] == true,
+    );
+  }
+}
+
+/// Catalyst join payload from GET /api/status. Display only; no Grok calls.
+class GrokNewsStatus {
+  const GrokNewsStatus({
+    this.enabled = false,
+    this.available = false,
+    this.message,
+    this.runId,
+    this.signalTsEt,
+    this.signalTsUtc,
+    this.nResults,
+    this.ageHours,
+    this.ageWarning = false,
+    this.ageWarningReasons = const [],
+    this.sessionPhase,
+  });
+
+  final bool enabled;
+  final bool available;
+  final String? message;
+  final String? runId;
+  final String? signalTsEt;
+  final String? signalTsUtc;
+  final int? nResults;
+  final num? ageHours;
+  final bool ageWarning;
+  final List<String> ageWarningReasons;
+  final String? sessionPhase;
+
+  factory GrokNewsStatus.fromJson(Map<String, dynamic> json) {
+    return GrokNewsStatus(
+      enabled: json['enabled'] == true,
+      available: json['available'] == true,
+      message: _str(json['message']),
+      runId: _str(json['run_id']),
+      signalTsEt: _str(json['signal_ts_et']),
+      signalTsUtc: _str(json['signal_ts_utc']),
+      nResults: _int(json['n_results']),
+      ageHours: json['age_hours'] is num ? json['age_hours'] as num : null,
+      ageWarning: json['age_warning'] == true,
+      ageWarningReasons: [
+        for (final r in (json['age_warning_reasons'] is List
+            ? json['age_warning_reasons'] as List
+            : const []))
+          r.toString(),
+      ],
+      sessionPhase: _str(json['session_phase']),
+    );
+  }
+
+  /// Banner copy matching the web UI.
+  String? get bannerText {
+    if (!enabled) return null;
+    if (!available) return message ?? 'No Grok news data';
+    final bits = <String>[];
+    if (runId != null) bits.add('Catalyst run $runId');
+    if (signalTsEt != null) {
+      bits.add(signalTsEt!);
+    } else if (signalTsUtc != null) {
+      bits.add(signalTsUtc!);
+    }
+    if (nResults != null) bits.add('$nResults name(s)');
+    if (ageHours != null) bits.add('age ${ageHours}h');
+    var text = bits.join('  ·  ');
+    if (ageWarning) {
+      final reasons = ageWarningReasons.join('; ');
+      text +=
+          '  —  Warning: ${reasons.isNotEmpty ? reasons : 'catalyst run may be stale'}';
+    }
+    return text.isEmpty ? null : text;
+  }
+}
+
+class ScannerRunnerStatus {
+  const ScannerRunnerStatus({
+    required this.state,
+    required this.statusLabel,
+    this.startedEt,
+    this.finishedEt,
+    this.exitCode,
+    this.error,
+    this.intraday,
+    this.elapsedS,
+    this.logTail = const [],
+  });
+
+  final String state;
+  final String statusLabel;
+  final String? startedEt;
+  final String? finishedEt;
+  final int? exitCode;
+  final String? error;
+  final bool? intraday;
+  final num? elapsedS;
+  final List<String> logTail;
+
+  bool get isRunning => state == 'running';
+  bool get isFailed => state == 'failed';
+  bool get isCompleted => state == 'completed';
+
+  factory ScannerRunnerStatus.fromJson(Map<String, dynamic> json) {
+    final state = (json['state'] ?? 'idle').toString();
+    final label = json['status_label']?.toString();
+    return ScannerRunnerStatus(
+      state: state,
+      statusLabel: (label != null && label.isNotEmpty)
+          ? label
+          : (state == 'idle' ? 'Ready' : state),
+      startedEt: _str(json['started_et']),
+      finishedEt: _str(json['finished_et']),
+      exitCode: _int(json['exit_code']),
+      error: _str(json['error']),
+      intraday: json['intraday'] is bool ? json['intraday'] as bool : null,
+      elapsedS: json['elapsed_s'] is num ? json['elapsed_s'] as num : null,
+      logTail: [
+        for (final line
+            in (json['log_tail'] is List ? json['log_tail'] as List : const []))
+          line.toString(),
+      ],
+    );
+  }
+}
+
+class ScannerMarketInfo {
+  const ScannerMarketInfo({
+    this.nowEt,
+    this.phase,
+    this.intradayWillBeUsed,
+  });
+
+  final String? nowEt;
+  final String? phase;
+  final bool? intradayWillBeUsed;
+
+  factory ScannerMarketInfo.fromJson(Map<String, dynamic> json) {
+    return ScannerMarketInfo(
+      nowEt: _str(json['now_et']),
+      phase: _str(json['phase']),
+      intradayWillBeUsed: json['intraday_will_be_used'] is bool
+          ? json['intraday_will_be_used'] as bool
+          : null,
+    );
+  }
+}
+
+class ScannerLatest {
+  const ScannerLatest({
+    required this.exists,
+    required this.available,
+    this.banner,
+    this.reason,
+    this.meta = const {},
+    this.counts = const ScannerCounts(),
+  });
+
+  final bool exists;
+  final bool available;
+  final String? banner;
+  final String? reason;
+  final Map<String, dynamic> meta;
+  final ScannerCounts counts;
+
+  String? get scanTimeEt => _str(meta['scan_time_et']);
+
+  factory ScannerLatest.fromJson(Map<String, dynamic> json) {
+    return ScannerLatest(
+      exists: json['exists'] == true,
+      available: json['available'] == true,
+      banner: _str(json['banner']),
+      reason: _str(json['reason']),
+      meta: json['meta'] is Map<String, dynamic>
+          ? Map<String, dynamic>.from(json['meta'] as Map<String, dynamic>)
+          : const {},
+      counts: ScannerCounts.fromJson(
+        json['counts'] is Map<String, dynamic>
+            ? json['counts'] as Map<String, dynamic>
+            : const {},
+      ),
+    );
+  }
+}
+
+class ScannerCounts {
+  const ScannerCounts({
+    this.qualified,
+    this.watch,
+    this.demotedFiltered,
+    this.waitForPullback,
+    this.breakoutExtended,
+    this.watchlistNames,
+  });
+
+  final int? qualified;
+  final int? watch;
+  final int? demotedFiltered;
+  final int? waitForPullback;
+  final int? breakoutExtended;
+  final int? watchlistNames;
+
+  factory ScannerCounts.fromJson(Map<String, dynamic> json) {
+    return ScannerCounts(
+      qualified: _int(json['qualified']),
+      watch: _int(json['watch']),
+      demotedFiltered: _int(json['demoted_filtered']),
+      waitForPullback: _int(json['wait_for_pullback']),
+      breakoutExtended: _int(json['breakout_extended']),
+      watchlistNames: _int(json['watchlist_names']),
+    );
+  }
+}
+
+class ScannerPastRun {
+  const ScannerPastRun({
+    required this.runName,
+    this.scanTimeEt,
+    this.mtimeEt,
+    this.runStatus,
+    this.hasMorning = false,
+    this.intraday,
+  });
+
+  final String runName;
+  final String? scanTimeEt;
+  final String? mtimeEt;
+  final String? runStatus;
+  final bool hasMorning;
+  final bool? intraday;
+
+  factory ScannerPastRun.fromJson(Map<String, dynamic> json) {
+    return ScannerPastRun(
+      runName: (json['run_name'] ?? '').toString(),
+      scanTimeEt: _str(json['scan_time_et']),
+      mtimeEt: _str(json['mtime_et']),
+      runStatus: _str(json['run_status']),
+      hasMorning: json['has_morning'] == true,
+      intraday: json['intraday'] is bool ? json['intraday'] as bool : null,
+    );
+  }
+}
+
+/// One result row. [raw] is the API object; only present keys are shown.
+class ScannerV2Row {
+  const ScannerV2Row(this.raw);
+
+  final Map<String, dynamic> raw;
+
+  String get symbol => (raw['symbol'] ?? '').toString();
+  String? get pattern => _str(field('pattern'));
+  dynamic get score => field('score');
+  dynamic get entry => field('entry');
+  dynamic get stop => field('stop');
+  dynamic get target => field('t1');
+  String? get section => _str(raw['section']);
+  bool get inWatchlist => raw['in_watchlist'] == true;
+  String? get company => _str(raw['company']);
+
+  /// Present only when the Grok news check is on and this symbol was joined.
+  Map<String, dynamic>? get grokNews {
+    final v = raw['grok_news'];
+    if (v is Map<String, dynamic>) return v;
+    if (v is Map) return Map<String, dynamic>.from(v);
+    return null;
+  }
+
+  String? get grokNewsLabel {
+    final g = grokNews;
+    if (g == null) return null;
+    return _str(g['decision']) ?? _str(g['catalyst_label']);
+  }
+
+  bool? get grokNewsVerified {
+    final g = grokNews;
+    if (g == null) return null;
+    final v = g['catalyst_verified'];
+    if (v is bool) return v;
+    return null;
+  }
+
+  /// Look up an existing field on the morning row, then `from_matches`.
+  dynamic field(String name) {
+    final v = raw[name];
+    if (v != null && v != '') return v;
+    final extra = raw['from_matches'];
+    if (extra is Map && extra[name] != null && extra[name] != '') {
+      return extra[name];
+    }
+    return null;
+  }
+}
+
+List<ScannerV2Row> filterScannerRows(
+  List<ScannerV2Row> rows, {
+  String symbolQuery = '',
+  String category = '',
+}) {
+  final q = symbolQuery.trim().toUpperCase();
+  return [
+    for (final row in rows)
+      if ((q.isEmpty || row.symbol.toUpperCase().contains(q)) &&
+          (category.isEmpty ||
+              (category == '__watchlist__' && row.inWatchlist) ||
+              (category != '__watchlist__' && (row.section ?? '') == category)))
+        row,
+  ];
+}
+
+List<String> uniqueSections(List<ScannerV2Row> rows) {
+  final seen = <String>{};
+  final out = <String>[];
+  for (final row in rows) {
+    final sec = row.section ?? '';
+    if (sec.isNotEmpty && seen.add(sec)) out.add(sec);
+  }
+  out.sort();
+  return out;
+}
+
+/// Display helper matching the web UI: integers as-is, otherwise 2 decimals.
+String formatScannerValue(dynamic v) {
+  if (v == null || v == '') return '—';
+  if (v is num && v.isFinite) {
+    if (v is int || v == v.roundToDouble()) return v.round().toString();
+    return ((v * 100).round() / 100).toString();
+  }
+  return v.toString();
+}
+
+String? _str(dynamic v) {
+  if (v == null) return null;
+  final s = v.toString();
+  return s.isEmpty ? null : s;
+}
+
+int? _int(dynamic v) {
+  if (v is int) return v;
+  if (v is num) return v.toInt();
+  return null;
+}

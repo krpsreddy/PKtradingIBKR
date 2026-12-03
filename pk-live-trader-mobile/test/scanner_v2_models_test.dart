@@ -1,0 +1,232 @@
+import 'package:dio/dio.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:pk_live_trader_mobile/core/config/scanner_ui_config.dart';
+import 'package:pk_live_trader_mobile/models/scanner_v2_models.dart';
+import 'package:pk_live_trader_mobile/services/api/scanner_v2_api.dart';
+
+void main() {
+  group('ScannerUiConfig', () {
+    test('default URL is the laptop Tailscale web UI', () {
+      expect(ScannerUiConfig.defaultBaseUrl, 'http://100.82.103.68:8765');
+    });
+
+    test('normalizes host or URL to port 8765 by default', () {
+      expect(
+        ScannerUiConfig.normalizeBase('100.82.103.68'),
+        'http://100.82.103.68:8765',
+      );
+      expect(
+        ScannerUiConfig.normalizeBase('http://100.82.103.68:8765/'),
+        'http://100.82.103.68:8765',
+      );
+      expect(ScannerUiConfig.normalizeBase(''), isNull);
+      expect(ScannerUiConfig.normalizeBase('   '), isNull);
+    });
+  });
+
+  group('ScannerV2StatusResponse', () {
+    test(
+        'parses official counts, rows, and runner labels without inventing fields',
+        () {
+      final parsed = ScannerV2StatusResponse.fromJson({
+        'runner': {
+          'state': 'completed',
+          'status_label': 'Completed',
+          'error': null,
+          'elapsed_s': 12.4,
+          'intraday': false,
+          'log_tail': ['done'],
+        },
+        'market': {'phase': 'closed', 'intraday_will_be_used': false},
+        'latest': {
+          'exists': true,
+          'available': true,
+          'banner': null,
+          'reason': null,
+          'meta': {
+            'scan_time_et': '2026-12-02 13:00:00 ET',
+            'regime': 'trending'
+          },
+          'counts': {
+            'qualified': 3,
+            'watch': 5,
+            'demoted_filtered': 9,
+            'wait_for_pullback': 1,
+            'breakout_extended': 2,
+            'watchlist_names': 20,
+          },
+        },
+        'rows': [
+          {
+            'symbol': 'AAA',
+            'pattern': 'Pullback',
+            'score': 81.25,
+            'entry': 10,
+            'stop': 9.5,
+            't1': 12,
+            'section': 'QUALIFIED',
+            'in_watchlist': true,
+          },
+          {
+            'symbol': 'BBB',
+            'section': 'WATCH',
+            'in_watchlist': false,
+            'from_matches': {'pattern': 'Breakout', 'score': 55},
+          },
+        ],
+        'past_runs': [
+          {
+            'run_name': '20261202_0753',
+            'has_morning': true,
+            'run_status': 'OK'
+          },
+        ],
+        'score_part_labels': {'s_hist': 'historical quality'},
+      });
+
+      expect(parsed.runner.statusLabel, 'Completed');
+      expect(parsed.runner.isCompleted, isTrue);
+      expect(parsed.latest.available, isTrue);
+      expect(parsed.latest.scanTimeEt, '2026-12-02 13:00:00 ET');
+      expect(parsed.latest.counts.qualified, 3);
+      expect(parsed.latest.counts.watch, 5);
+      expect(parsed.latest.counts.demotedFiltered, 9);
+      expect(parsed.rows, hasLength(2));
+      expect(parsed.rows[0].symbol, 'AAA');
+      expect(parsed.rows[0].pattern, 'Pullback');
+      expect(parsed.rows[0].score, 81.25);
+      expect(parsed.rows[0].target, 12);
+      expect(parsed.rows[1].pattern, 'Breakout');
+      expect(parsed.rows[1].field('missing'), isNull);
+      expect(parsed.scorePartLabels['s_hist'], 'historical quality');
+      expect(parsed.pastRuns.single.runName, '20261202_0753');
+    });
+
+    test('idle runner without a label is Ready', () {
+      final parsed = ScannerRunnerStatus.fromJson({'state': 'idle'});
+      expect(parsed.statusLabel, 'Ready');
+      expect(parsed.isRunning, isFalse);
+    });
+  });
+
+  group('filterScannerRows', () {
+    final rows = [
+      const ScannerV2Row({
+        'symbol': 'AAPL',
+        'section': 'QUALIFIED',
+        'in_watchlist': true,
+        'score': 90,
+      }),
+      const ScannerV2Row({
+        'symbol': 'MSFT',
+        'section': 'WATCH',
+        'in_watchlist': false,
+        'score': 70,
+      }),
+      const ScannerV2Row({
+        'symbol': 'NVDA',
+        'section': 'DEMOTED / FILTERED',
+        'in_watchlist': true,
+        'score': 40,
+      }),
+    ];
+
+    test('filters by symbol substring', () {
+      final out = filterScannerRows(rows, symbolQuery: 'aa');
+      expect(out.map((r) => r.symbol).toList(), ['AAPL']);
+    });
+
+    test('filters by section and watchlist without changing rank order', () {
+      expect(
+        filterScannerRows(rows, category: 'WATCH')
+            .map((r) => r.symbol)
+            .toList(),
+        ['MSFT'],
+      );
+      expect(
+        filterScannerRows(rows, category: '__watchlist__')
+            .map((r) => r.symbol)
+            .toList(),
+        ['AAPL', 'NVDA'],
+      );
+      expect(
+        filterScannerRows(rows).map((r) => r.symbol).toList(),
+        ['AAPL', 'MSFT', 'NVDA'],
+      );
+    });
+  });
+
+  group('formatScannerValue', () {
+    test('matches the web UI number formatting and omits empty values', () {
+      expect(formatScannerValue(null), '—');
+      expect(formatScannerValue(''), '—');
+      expect(formatScannerValue(12), '12');
+      expect(formatScannerValue(12.0), '12');
+      expect(formatScannerValue(81.256), '81.26');
+    });
+  });
+
+  group('extractSessionCookie', () {
+    test('reads web_ui_session and does not split on Expires commas', () {
+      final headers = Headers();
+      headers.add(
+        'set-cookie',
+        'web_ui_session=abc123; HttpOnly; Path=/; Max-Age=2592000; Expires=Thu, 01 Jan 2026 00:00:00 GMT; SameSite=Lax',
+      );
+      expect(
+          ScannerV2Api.extractSessionCookie(headers), 'web_ui_session=abc123');
+    });
+  });
+
+  group('Grok news check', () {
+    test('defaults to off and omits row catalyst fields', () {
+      final parsed = ScannerV2StatusResponse.fromJson({
+        'settings': {'grok_news_check': false},
+        'grok_news': {'enabled': false},
+        'rows': [
+          {'symbol': 'AAA', 'score': 10},
+        ],
+      });
+      expect(parsed.settings.grokNewsCheck, isFalse);
+      expect(parsed.grokNews.enabled, isFalse);
+      expect(parsed.grokNews.bannerText, isNull);
+      expect(parsed.rows.single.grokNews, isNull);
+    });
+
+    test('shows no-data message and stale warning from existing API fields',
+        () {
+      expect(
+        const GrokNewsStatus(
+          enabled: true,
+          available: false,
+          message: 'No Grok news data',
+        ).bannerText,
+        'No Grok news data',
+      );
+      final stale = GrokNewsStatus.fromJson({
+        'enabled': true,
+        'available': true,
+        'run_id': '20261202_1307',
+        'signal_ts_et': '2026-12-02 13:07 ET',
+        'n_results': 4,
+        'age_hours': 30,
+        'age_warning': true,
+        'age_warning_reasons': ['Catalyst run is more than 24 hours old'],
+      });
+      expect(stale.bannerText, contains('Catalyst run 20261202_1307'));
+      expect(stale.bannerText,
+          contains('Warning: Catalyst run is more than 24 hours old'));
+      final row = const ScannerV2Row({
+        'symbol': 'AAA',
+        'grok_news': {
+          'decision': 'WATCH',
+          'catalyst_label': 'WATCH',
+          'catalyst_verified': true,
+        },
+      });
+      expect(row.grokNewsLabel, 'WATCH');
+      expect(row.grokNewsVerified, isTrue);
+    });
+  });
+}

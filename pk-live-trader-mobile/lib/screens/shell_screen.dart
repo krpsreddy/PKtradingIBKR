@@ -54,6 +54,9 @@ class _ShellScreenState extends ConsumerState<ShellScreen> {
         live.setQuoteRefreshInterval(null);
         monitor.setRefreshInterval(AppConfig.monitorInterval);
         monitor.refresh();
+      case AppShellTab.scanner:
+        live.setQuoteRefreshInterval(null);
+        monitor.setRefreshInterval(null);
     }
   }
 
@@ -65,13 +68,15 @@ class _ShellScreenState extends ConsumerState<ShellScreen> {
       if (!next.ready) return;
       final becameReady = prev == null || !prev.ready;
       if (becameReady) {
-        WidgetsBinding.instance.addPostFrameCallback((_) => _applyTabPolicy(_index));
+        WidgetsBinding.instance
+            .addPostFrameCallback((_) => _applyTabPolicy(_index));
       }
     });
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('PK Live Trader', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+        title: const Text('PK Live Trader',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
         backgroundColor: PkTheme.bg,
       ),
       body: Column(
