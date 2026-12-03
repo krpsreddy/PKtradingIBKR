@@ -52,6 +52,6 @@ public class DailySwingController {
 
     @PostMapping("/refresh")
     public DailySwingDtos.DailySwingScanSnapshotDto refresh() {
-        return dailySwingScannerService.refresh();
+        return dailySwingScannerService.refreshForRequest();
     }
 }

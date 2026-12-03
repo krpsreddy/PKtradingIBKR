@@ -110,7 +110,12 @@ public class MobileDashboardPublisher {
             ));
         } catch (Exception ex) {
             log.warn("Mobile dashboard publish degraded (missed={}): {}", missed.size(), ex.getMessage());
-            cache.set(degradedCache(missed));
+            try {
+                cache.set(degradedCache(missed));
+            } catch (Exception degradedEx) {
+                log.warn("Degraded mobile dashboard cache failed: {}", degradedEx.getMessage());
+                cache.set(fastCache(missed));
+            }
         }
     }
 
@@ -250,9 +255,9 @@ public class MobileDashboardPublisher {
     private LiveTraderDtos.ExecutionReadinessSnapshot safeExecutionReadiness() {
         try {
             return CompletableFuture.supplyAsync(executionReadinessService::evaluate)
-                    .get(3, TimeUnit.SECONDS);
+                    .get(5, TimeUnit.SECONDS);
         } catch (TimeoutException ex) {
-            log.warn("Execution readiness timed out after 3s");
+            log.warn("Execution readiness timed out after 5s");
             return emptyReadiness();
         } catch (Exception ex) {
             log.warn("Execution readiness unavailable: {}", ex.getMessage());
@@ -370,9 +375,9 @@ public class MobileDashboardPublisher {
     private TradingReadinessDtos.TradingReadinessSnapshot safeTradingReadiness() {
         try {
             return CompletableFuture.supplyAsync(tradingReadinessService::evaluate)
-                    .get(2, TimeUnit.SECONDS);
+                    .get(5, TimeUnit.SECONDS);
         } catch (TimeoutException ex) {
-            log.warn("Trading readiness timed out after 2s");
+            log.warn("Trading readiness timed out after 5s");
             return emptyTradingReadiness();
         } catch (Exception ex) {
             log.warn("Trading readiness unavailable: {}", ex.getMessage());

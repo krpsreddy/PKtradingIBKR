@@ -236,14 +236,23 @@ public class LiveScannerService {
         );
     }
 
-    public void onSymbolActivated(String symbol) {
-        if (replayRuntimeMode.isReplayActive()) {
-            symbolContextRegistry.getOrCreate(symbol);
+    /** Register watchlist symbol in memory only — no scan tick (used during bulk startup). */
+    public void registerSymbol(String symbol) {
+        if (symbol == null || symbol.isBlank()) {
             return;
         }
         symbolContextRegistry.getOrCreate(symbol);
+    }
+
+    /** Single-symbol activation (API toggle) — bootstrap IBKR data, refresh scan asynchronously. */
+    public void onSymbolActivated(String symbol) {
+        if (replayRuntimeMode.isReplayActive()) {
+            registerSymbol(symbol);
+            return;
+        }
+        registerSymbol(symbol);
         runtimeBootstrap.ensureBootstrapped(symbol);
-        refresh();
+        requestRefreshIfStale(0);
     }
 
     private static ScannerSnapshotDto emptySnapshot() {

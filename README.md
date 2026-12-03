@@ -108,7 +108,7 @@ Default URLs baked into builds (override with env vars below):
 
 | Mode | URL |
 |------|-----|
-| **Local** (home Wi‑Fi) | `http://<mac-lan-ip>:8180` e.g. `http://192.168.2.51:8180` |
+| **Local** (home Wi‑Fi) | `http://<mac-lan-ip>:8180` e.g. `http://192.168.2.25:8180` |
 | **Remote** (Tailscale) | `http://100.88.194.48:8180` (your Mac’s Tailscale IP) |
 
 In-app **Local / Remote** switch (top-right) — no rebuild needed to change mode after install.
@@ -170,7 +170,7 @@ adb install -r pk-live-trader-mobile/build/app/outputs/flutter-apk/app-release.a
 Custom URLs:
 
 ```bash
-LOCAL_API_BASE=http://192.168.2.51:8180 \
+LOCAL_API_BASE=http://192.168.2.25:8180 \
 REMOTE_API_BASE=http://100.88.194.48:8180 \
 ./build-mobile-apk.sh
 ```

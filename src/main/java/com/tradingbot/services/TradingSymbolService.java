@@ -404,7 +404,7 @@ public class TradingSymbolService {
         }
         String sym = row.getSymbol();
         symbolContextRegistry.getOrCreate(sym);
-        liveScannerServiceProvider.ifAvailable(scanner -> scanner.onSymbolActivated(sym));
+        liveScannerServiceProvider.ifAvailable(scanner -> scanner.registerSymbol(sym));
     }
 
     /** Subscribe / historical preload — only when IBKR socket is up. */
@@ -465,6 +465,7 @@ public class TradingSymbolService {
                 activateRuntimeLocal(row);
             }
         }
+        liveScannerServiceProvider.ifAvailable(scanner -> scanner.requestRefreshIfStale(0));
     }
 
     /** After IBKR connect — dynamic reconcile or legacy per-symbol subscribe. */

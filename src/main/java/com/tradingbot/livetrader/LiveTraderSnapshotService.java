@@ -167,6 +167,16 @@ public class LiveTraderSnapshotService {
         BigDecimal unrealized = active.stream()
                 .map(r -> r.getMfeR() != null ? r.getMfeR() : BigDecimal.ZERO)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (analytics == null) {
+            return new LiveTraderDtos.PnlSummaryDto(
+                    unrealized.setScale(4, RoundingMode.HALF_UP),
+                    BigDecimal.ZERO,
+                    active.size(),
+                    0,
+                    BigDecimal.ZERO,
+                    0
+            );
+        }
         return new LiveTraderDtos.PnlSummaryDto(
                 unrealized.setScale(4, RoundingMode.HALF_UP),
                 analytics.getAvgRealizedR() != null ? analytics.getAvgRealizedR() : BigDecimal.ZERO,

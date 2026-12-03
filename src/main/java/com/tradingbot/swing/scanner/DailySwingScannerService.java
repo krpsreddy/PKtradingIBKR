@@ -10,12 +10,18 @@ import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
 
 /** Phase 226 — operational swing scanner (ranked longs + shorts). */
 @Slf4j
 @Service
 public class DailySwingScannerService {
+
+    private static final long HTTP_REFRESH_WAIT_SEC = 90;
+    private static final long SCHEDULED_REFRESH_WAIT_MIN = 15;
 
     private final SwingDailyProperties properties;
     private final DailySymbolIntelligenceEngine intelligenceEngine;
@@ -24,6 +30,8 @@ public class DailySwingScannerService {
     private final SwingPortfolioService swingPortfolioService;
 
     private final AtomicReference<ScanCache> cache = new AtomicReference<>();
+    private final Object refreshLock = new Object();
+    private volatile CompletableFuture<DailySwingDtos.DailySwingScanSnapshotDto> refreshFuture;
 
     public DailySwingScannerService(
             SwingDailyProperties properties,
@@ -89,14 +97,47 @@ public class DailySwingScannerService {
         return intelligenceEngine.evaluate(sym, sector).orElse(null);
     }
 
-    public synchronized DailySwingDtos.DailySwingScanSnapshotDto refresh() {
+    /** Cron / discovery — runs heavy scan off the HTTP thread (avoids OSIV connection leak). */
+    public DailySwingDtos.DailySwingScanSnapshotDto refresh() {
+        return awaitRefresh(SCHEDULED_REFRESH_WAIT_MIN, TimeUnit.MINUTES);
+    }
+
+    /** HTTP POST — bounded wait; returns cache if scan still running on slow remote DB. */
+    public DailySwingDtos.DailySwingScanSnapshotDto refreshForRequest() {
+        return awaitRefresh(HTTP_REFRESH_WAIT_SEC, TimeUnit.SECONDS);
+    }
+
+    private DailySwingDtos.DailySwingScanSnapshotDto awaitRefresh(long timeout, TimeUnit unit) {
         if (!properties.isEnabled()) {
             var empty = new DailySwingDtos.DailySwingScanSnapshotDto(
                     LocalDateTime.now(), false, 0, List.of(), List.of());
             cache.set(new ScanCache(LocalDateTime.now(), List.of(), List.of()));
             return empty;
         }
+        CompletableFuture<DailySwingDtos.DailySwingScanSnapshotDto> job = startRefreshIfNeeded();
+        try {
+            return job.get(timeout, unit);
+        } catch (TimeoutException ex) {
+            log.warn("Daily swing refresh still running after {} {} — returning cached snapshot",
+                    timeout, unit.name().toLowerCase());
+            return cachedSnapshotDto();
+        } catch (Exception ex) {
+            log.warn("Daily swing refresh failed: {}", ex.getMessage());
+            return cachedSnapshotDto();
+        }
+    }
 
+    private CompletableFuture<DailySwingDtos.DailySwingScanSnapshotDto> startRefreshIfNeeded() {
+        synchronized (refreshLock) {
+            if (refreshFuture != null && !refreshFuture.isDone()) {
+                return refreshFuture;
+            }
+            refreshFuture = CompletableFuture.supplyAsync(this::refreshInternal);
+            return refreshFuture;
+        }
+    }
+
+    private DailySwingDtos.DailySwingScanSnapshotDto refreshInternal() {
         List<DailySwingOpportunity> all = intelligenceEngine.evaluateAll();
         List<DailySwingOpportunity> longs = all.stream()
                 .filter(o -> o.dailyLongGrade() != DailyLongGrade.AVOID)
@@ -124,9 +165,19 @@ public class DailySwingScannerService {
                 LocalDateTime.now(), true, all.size(), longs, shorts);
     }
 
+    private DailySwingDtos.DailySwingScanSnapshotDto cachedSnapshotDto() {
+        ScanCache c = cache.get();
+        if (c == null) {
+            return new DailySwingDtos.DailySwingScanSnapshotDto(
+                    LocalDateTime.now(), false, 0, List.of(), List.of());
+        }
+        return new DailySwingDtos.DailySwingScanSnapshotDto(
+                c.refreshedAt(), true, c.longs().size() + c.shorts().size(), c.longs(), c.shorts());
+    }
+
     private void ensureLoaded() {
         if (cache.get() == null) {
-            refresh();
+            startRefreshIfNeeded();
         }
     }
 
