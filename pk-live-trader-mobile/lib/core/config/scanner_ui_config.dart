@@ -6,9 +6,11 @@ class ScannerUiConfig {
   /// Hardcoded default: laptop Tailscale IP, port of the FastAPI web UI.
   static const String defaultBaseUrl = 'http://100.82.103.68:8765';
   static const int defaultPort = 8765;
-  static const Duration pollInterval = Duration(seconds: 2);
+  /// While a scan is running; idle screens do not tightly poll.
+  static const Duration pollInterval = Duration(seconds: 3);
   static const Duration connectTimeout = Duration(seconds: 10);
-  static const Duration receiveTimeout = Duration(seconds: 25);
+  /// /api/status can be large; too short a timeout is shown as 'cannot reach'.
+  static const Duration receiveTimeout = Duration(seconds: 45);
 
   static const String prefBaseUrl = 'pk_scanner_v2_base_url';
   static const String prefPin = 'pk_scanner_v2_pin';

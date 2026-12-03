@@ -69,6 +69,75 @@ class ScannerV2StatusResponse {
       ),
     );
   }
+
+  ScannerV2StatusResponse copyWith({
+    ScannerRunnerStatus? runner,
+    ScannerMarketInfo? market,
+    ScannerLatest? latest,
+    List<ScannerV2Row>? rows,
+    List<ScannerPastRun>? pastRuns,
+    Map<String, String>? scorePartLabels,
+    ScannerUiApiSettings? settings,
+    GrokNewsStatus? grokNews,
+  }) {
+    return ScannerV2StatusResponse(
+      runner: runner ?? this.runner,
+      market: market ?? this.market,
+      latest: latest ?? this.latest,
+      rows: rows ?? this.rows,
+      pastRuns: pastRuns ?? this.pastRuns,
+      scorePartLabels: scorePartLabels ?? this.scorePartLabels,
+      settings: settings ?? this.settings,
+      grokNews: grokNews ?? this.grokNews,
+    );
+  }
+}
+
+/// Result identity for display updates: ignores clocks that change every poll
+/// (market.now_et, runner.elapsed_s, log tail, grok age hours).
+String scannerResultsFingerprint(ScannerV2StatusResponse s) {
+  final c = s.latest.counts;
+  final meta = s.latest.meta;
+  final grok = s.grokNews;
+  final first = s.rows.isEmpty ? '' : '${s.rows.first.symbol}:${s.rows.first.score}';
+  final last = s.rows.length < 2 ? '' : '${s.rows.last.symbol}:${s.rows.last.score}';
+  return [
+    s.runner.state,
+    s.runner.startedEt,
+    s.runner.finishedEt,
+    s.runner.exitCode,
+    s.runner.error,
+    s.latest.available,
+    s.latest.exists,
+    meta['run_name'],
+    meta['scan_time_et'],
+    c.qualified,
+    c.watch,
+    c.demotedFiltered,
+    c.waitForPullback,
+    c.breakoutExtended,
+    c.watchlistNames,
+    s.settings.grokNewsCheck,
+    grok.enabled,
+    grok.runId,
+    grok.nResults,
+    grok.ageWarning,
+    s.market.phase,
+    s.rows.length,
+    first,
+    last,
+  ].join('|');
+}
+
+bool scannerStatusSameResults(ScannerV2StatusResponse a, ScannerV2StatusResponse b) {
+  return scannerResultsFingerprint(a) == scannerResultsFingerprint(b);
+}
+
+bool scannerStatusSameProgress(ScannerV2StatusResponse a, ScannerV2StatusResponse b) {
+  return a.runner.state == b.runner.state &&
+      a.runner.statusLabel == b.runner.statusLabel &&
+      a.runner.elapsedS == b.runner.elapsedS &&
+      a.runner.finishedEt == b.runner.finishedEt;
 }
 
 /// Mirrors GET/POST /api/settings. Default is off.

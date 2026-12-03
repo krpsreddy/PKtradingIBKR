@@ -114,6 +114,7 @@ class ScannerV2Controller extends Notifier<ScannerV2ViewState> {
   String? _apiCookie;
   Timer? _poll;
   bool _busy = false;
+  bool _refreshing = false;
 
   @override
   ScannerV2ViewState build() {
@@ -123,11 +124,21 @@ class ScannerV2Controller extends Notifier<ScannerV2ViewState> {
     });
     ref.listen<ScannerUiSettingsState>(scannerUiSettingsProvider, (prev, next) {
       if (!next.ready) return;
-      if (prev == null ||
-          !prev.ready ||
-          prev.baseUrl != next.baseUrl ||
-          prev.sessionCookie != next.sessionCookie) {
+      if (prev == null || !prev.ready || prev.baseUrl != next.baseUrl) {
         Future.microtask(() => _connect());
+        return;
+      }
+      if (prev.sessionCookie == next.sessionCookie) return;
+      // A refreshed Set-Cookie is not a new session: only update the client.
+      // Reconnect when the cookie is cleared (expired session / sign-out).
+      if (next.sessionCookie == null || next.sessionCookie!.isEmpty) {
+        Future.microtask(() => _connect());
+      } else {
+        _apiCookie = next.sessionCookie;
+        final api = _api;
+        if (api is ScannerV2Api) {
+          api.updateSessionCookie(next.sessionCookie);
+        }
       }
     });
     final settings = ref.read(scannerUiSettingsProvider);
@@ -168,12 +179,22 @@ class ScannerV2Controller extends Notifier<ScannerV2ViewState> {
       return;
     }
     _busy = true;
-    state = state.copyWith(
-      settingsReady: true,
-      connecting: true,
-      offline: false,
-      clearError: true,
-    );
+    final keepData = state.status != null;
+    // Don't flash a loader or drop results on a background reconnect.
+    if (keepData && state.authorized) {
+      state = state.copyWith(
+        settingsReady: true,
+        offline: false,
+        clearError: true,
+      );
+    } else {
+      state = state.copyWith(
+        settingsReady: true,
+        connecting: true,
+        offline: false,
+        clearError: true,
+      );
+    }
     try {
       final api = _client();
       var ok = await api.checkSession();
@@ -187,7 +208,6 @@ class ScannerV2Controller extends Notifier<ScannerV2ViewState> {
           authorized: false,
           pinRequired: true,
           offline: false,
-          clearStatus: true,
         );
         return;
       }
@@ -198,24 +218,30 @@ class ScannerV2Controller extends Notifier<ScannerV2ViewState> {
         offline: false,
       );
       await refresh();
-    } on ScannerV2ApiException catch (e) {
+    } on ScannerV2AuthException {
       _stopPoll();
       state = state.copyWith(
         connecting: false,
         authorized: false,
+        pinRequired: true,
+        offline: false,
+      );
+    } on ScannerV2ApiException catch (e) {
+      _stopPoll();
+      state = state.copyWith(
+        connecting: false,
+        authorized: keepData ? state.authorized : false,
         pinRequired: false,
-        offline: true,
+        offline: !keepData,
         error: e.message,
-        clearStatus: true,
       );
     } catch (e) {
       _stopPoll();
       state = state.copyWith(
         connecting: false,
-        authorized: false,
-        offline: true,
+        authorized: keepData ? state.authorized : false,
+        offline: !keepData,
         error: e.toString(),
-        clearStatus: true,
       );
     } finally {
       _busy = false;
@@ -270,17 +296,36 @@ class ScannerV2Controller extends Notifier<ScannerV2ViewState> {
 
   Future<void> refresh() async {
     if (!state.authorized && !state.connecting) return;
+    if (_refreshing) return;
+    _refreshing = true;
     try {
       final data = await _client().status();
-      state = state.copyWith(
-        status: data,
-        authorized: true,
-        pinRequired: false,
-        offline: false,
-        connecting: false,
-        clearError: data.runner.isFailed ? false : true,
-        error: data.runner.isFailed ? (data.runner.error ?? state.error) : null,
-      );
+      final prev = state.status;
+      final ScannerV2StatusResponse next;
+      if (prev != null &&
+          scannerStatusSameResults(prev, data) &&
+          scannerStatusSameProgress(prev, data)) {
+        // Clock-only changes (market.now_et, grok age): keep current widgets.
+        next = prev;
+      } else if (prev != null && scannerStatusSameResults(prev, data)) {
+        // Runner elapsed / label changed; reuse the row list so the table
+        // does not rebuild from scratch.
+        next = data.copyWith(rows: prev.rows);
+      } else {
+        next = data;
+      }
+      if (!identical(next, prev) || state.connecting || state.offline) {
+        state = state.copyWith(
+          status: identical(next, prev) ? prev : next,
+          authorized: true,
+          pinRequired: false,
+          offline: false,
+          connecting: false,
+          clearError: data.runner.isFailed ? false : true,
+          error:
+              data.runner.isFailed ? (data.runner.error ?? state.error) : null,
+        );
+      }
       if (data.runner.isRunning) {
         _startPoll();
       } else {
@@ -288,19 +333,28 @@ class ScannerV2Controller extends Notifier<ScannerV2ViewState> {
       }
     } on ScannerV2AuthException {
       _stopPoll();
-      await ref.read(scannerUiSettingsProvider.notifier).clearSessionCookie();
       state = state.copyWith(
         authorized: false,
         pinRequired: true,
         connecting: false,
-        clearStatus: true,
+        offline: false,
       );
+      await ref.read(scannerUiSettingsProvider.notifier).clearSessionCookie();
     } on ScannerV2ApiException catch (e) {
-      state =
-          state.copyWith(error: e.message, offline: true, connecting: false);
+      // Keep prior results; don't replace them with a full-screen error.
+      state = state.copyWith(
+        error: e.message,
+        offline: state.status == null,
+        connecting: false,
+      );
     } catch (e) {
-      state =
-          state.copyWith(error: e.toString(), offline: true, connecting: false);
+      state = state.copyWith(
+        error: e.toString(),
+        offline: state.status == null,
+        connecting: false,
+      );
+    } finally {
+      _refreshing = false;
     }
   }
 

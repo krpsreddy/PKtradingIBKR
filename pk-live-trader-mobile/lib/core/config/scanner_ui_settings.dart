@@ -107,6 +107,7 @@ class ScannerUiSettingsNotifier extends Notifier<ScannerUiSettingsState> {
   }
 
   Future<void> saveSessionCookie(String cookie) async {
+    if (cookie == state.sessionCookie) return;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(ScannerUiConfig.prefSessionCookie, cookie);
     state = state.copyWith(sessionCookie: cookie);

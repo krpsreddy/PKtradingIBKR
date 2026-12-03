@@ -267,6 +267,9 @@ class ScannerV2Api implements ScannerV2Client {
   }
 
   static Exception _wrap(DioException e, String fallback) {
+    if (e.response?.statusCode == 401) {
+      return ScannerV2AuthException();
+    }
     if (e.type == DioExceptionType.connectionTimeout ||
         e.type == DioExceptionType.receiveTimeout ||
         e.type == DioExceptionType.connectionError) {
@@ -274,4 +277,8 @@ class ScannerV2Api implements ScannerV2Client {
     }
     return ScannerV2ApiException(e.message ?? fallback);
   }
+
+  /// Visible for tests: 401 is auth, not an unreachable server.
+  static Exception mapDioException(DioException e, String fallback) =>
+      _wrap(e, fallback);
 }

@@ -404,4 +404,85 @@ void main() {
       expect(row.grokNewsVerified, isTrue);
     });
   });
+
+  group('scannerStatusSameResults', () {
+    ScannerV2StatusResponse status({
+      String state = 'completed',
+      num? elapsed = 200,
+      String nowEt = '2026-12-02 23:00 ET',
+      String runName = '20261202_2247',
+      int qualified = 96,
+      List<ScannerV2Row>? rows,
+    }) {
+      return ScannerV2StatusResponse(
+        runner: ScannerRunnerStatus(
+          state: state,
+          statusLabel: state == 'running' ? 'Running' : 'Completed',
+          elapsedS: elapsed,
+          startedEt: '2026-12-02 22:47:43 ET',
+          finishedEt: state == 'running' ? null : '2026-12-02 22:51:04 ET',
+        ),
+        market: ScannerMarketInfo(nowEt: nowEt, phase: 'after_close'),
+        latest: ScannerLatest(
+          exists: true,
+          available: true,
+          meta: {'run_name': runName, 'scan_time_et': '2026-12-02 22:47 ET'},
+          counts: ScannerCounts(qualified: qualified, watch: 9),
+        ),
+        rows: rows ??
+            [
+              const ScannerV2Row({'symbol': 'FISV', 'score': 73.7}),
+            ],
+        pastRuns: const [],
+        scorePartLabels: const {},
+      );
+    }
+
+    test('ignores market clock and runner elapsed so polls do not rebuild results', () {
+      final a = status(elapsed: 10, nowEt: '23:00 ET');
+      final b = status(elapsed: 20, nowEt: '23:00:08 ET');
+      expect(scannerStatusSameResults(a, b), isTrue);
+      expect(scannerStatusSameProgress(a, b), isFalse);
+    });
+
+    test('detects a new run or count change', () {
+      expect(
+        scannerStatusSameResults(
+          status(runName: '20261202_2247'),
+          status(runName: '20261202_2322'),
+        ),
+        isFalse,
+      );
+      expect(
+        scannerStatusSameResults(status(qualified: 96), status(qualified: 97)),
+        isFalse,
+      );
+    });
+  });
+
+  group('ScannerV2Api.mapDioException', () {
+    test('maps HTTP 401 to auth, not cannot-reach', () {
+      final err = DioException(
+        requestOptions: RequestOptions(path: '/api/status'),
+        response: Response(
+          requestOptions: RequestOptions(path: '/api/status'),
+          statusCode: 401,
+        ),
+        type: DioExceptionType.badResponse,
+      );
+      final mapped = ScannerV2Api.mapDioException(err, 'Cannot reach scanner server');
+      expect(mapped, isA<ScannerV2AuthException>());
+      expect(mapped.toString(), isNot(contains('Cannot reach')));
+    });
+
+    test('maps connection failures to the cannot-reach fallback', () {
+      final err = DioException(
+        requestOptions: RequestOptions(path: '/api/status'),
+        type: DioExceptionType.connectionTimeout,
+      );
+      final mapped = ScannerV2Api.mapDioException(err, 'Cannot reach scanner server');
+      expect(mapped, isA<ScannerV2ApiException>());
+      expect(mapped.toString(), 'Cannot reach scanner server');
+    });
+  });
 }
