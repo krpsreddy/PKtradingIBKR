@@ -50,10 +50,10 @@ iPhone later: install **Xcode** → `./finish-ios-setup.sh` → `./start-mobile-
 
 Always uses evolution paper on **port 8180**:
 
-- **Local Mac** preset — `192.168.2.25:8180` (this Mac on LAN)
+- **Laptop (Tailscale)** preset — `100.82.103.68:8180` (Windows laptop Java backend)
 - **Manual IP** — any host, normalized to `:8180`
 
-Optional build override: `--dart-define=API_BASE=http://192.168.x.x:8180`
+Optional build override: `--dart-define=API_BASE=http://100.82.103.68:8180`
 
 ## Cursor (no VS Code required)
 

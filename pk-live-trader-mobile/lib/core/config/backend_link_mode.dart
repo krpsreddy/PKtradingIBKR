@@ -6,7 +6,7 @@ enum BackendLinkMode {
 
 extension BackendLinkModeX on BackendLinkMode {
   String get label => switch (this) {
-        BackendLinkMode.localMac => 'Local Mac',
+        BackendLinkMode.localMac => 'Laptop (Tailscale)',
         BackendLinkMode.manual => 'Manual',
       };
 

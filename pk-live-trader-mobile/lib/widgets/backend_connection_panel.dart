@@ -11,10 +11,12 @@ class BackendConnectionPanel extends ConsumerStatefulWidget {
   const BackendConnectionPanel({super.key});
 
   @override
-  ConsumerState<BackendConnectionPanel> createState() => _BackendConnectionPanelState();
+  ConsumerState<BackendConnectionPanel> createState() =>
+      _BackendConnectionPanelState();
 }
 
-class _BackendConnectionPanelState extends ConsumerState<BackendConnectionPanel> {
+class _BackendConnectionPanelState
+    extends ConsumerState<BackendConnectionPanel> {
   final _manualController = TextEditingController();
 
   @override
@@ -30,14 +32,16 @@ class _BackendConnectionPanelState extends ConsumerState<BackendConnectionPanel>
     final macLan = AppConfig.localMacLanPreset;
     final macLanSelected = cfg.linkMode == BackendLinkMode.localMac;
 
-    if (cfg.linkMode == BackendLinkMode.manual && _manualController.text.isEmpty) {
+    if (cfg.linkMode == BackendLinkMode.manual &&
+        _manualController.text.isEmpty) {
       _manualController.text = cfg.addressLabel;
     }
 
     Future<void> selectLocalMac() async {
       if (cfg.switching) return;
       if (macLanSelected) return;
-      final result = await notifier.trySetManualHost(AppConfig.localMacLanApiBase);
+      final result =
+          await notifier.trySetManualHost(AppConfig.localMacLanApiBase);
       if (!context.mounted) return;
       _showResult(context, result.error, result.info);
     }
@@ -74,10 +78,12 @@ class _BackendConnectionPanelState extends ConsumerState<BackendConnectionPanel>
                     SizedBox(
                       width: 14,
                       height: 14,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: PkTheme.green),
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2, color: PkTheme.green),
                     ),
                     SizedBox(width: 8),
-                    Text('Connecting…', style: TextStyle(fontSize: 12, color: PkTheme.muted)),
+                    Text('Connecting…',
+                        style: TextStyle(fontSize: 12, color: PkTheme.muted)),
                   ],
                 ),
               ),
@@ -94,7 +100,10 @@ class _BackendConnectionPanelState extends ConsumerState<BackendConnectionPanel>
                 children: [
                   Text(
                     'Connected · ${cfg.modeLabel}',
-                    style: const TextStyle(fontSize: 11, color: PkTheme.green, fontWeight: FontWeight.w600),
+                    style: const TextStyle(
+                        fontSize: 11,
+                        color: PkTheme.green,
+                        fontWeight: FontWeight.w600),
                   ),
                   const SizedBox(height: 2),
                   Text(
@@ -110,7 +119,8 @@ class _BackendConnectionPanelState extends ConsumerState<BackendConnectionPanel>
             ),
             if (cfg.lastError != null) ...[
               const SizedBox(height: 6),
-              Text(cfg.lastError!, style: const TextStyle(fontSize: 11, color: PkTheme.red)),
+              Text(cfg.lastError!,
+                  style: const TextStyle(fontSize: 11, color: PkTheme.red)),
             ],
             const SizedBox(height: 10),
             _PresetTile(
@@ -120,7 +130,11 @@ class _BackendConnectionPanelState extends ConsumerState<BackendConnectionPanel>
               onTap: cfg.ready && !cfg.switching ? selectLocalMac : null,
             ),
             const SizedBox(height: 12),
-            const Text('Manual IP', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: PkTheme.muted)),
+            const Text('Manual IP',
+                style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: PkTheme.muted)),
             const SizedBox(height: 6),
             Row(
               children: [
@@ -129,10 +143,11 @@ class _BackendConnectionPanelState extends ConsumerState<BackendConnectionPanel>
                     controller: _manualController,
                     style: const TextStyle(fontSize: 13, color: PkTheme.text),
                     decoration: const InputDecoration(
-                      hintText: '192.168.2.25 or host:8180',
+                      hintText: '100.82.103.68 or host:8180',
                       hintStyle: TextStyle(fontSize: 12, color: PkTheme.muted),
                       isDense: true,
-                      contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                      contentPadding:
+                          EdgeInsets.symmetric(horizontal: 10, vertical: 10),
                       border: OutlineInputBorder(),
                     ),
                     keyboardType: TextInputType.url,
@@ -146,9 +161,12 @@ class _BackendConnectionPanelState extends ConsumerState<BackendConnectionPanel>
                   style: FilledButton.styleFrom(
                     backgroundColor: PkTheme.green,
                     foregroundColor: Colors.black,
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 12),
                   ),
-                  child: const Text('Connect', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                  child: const Text('Connect',
+                      style:
+                          TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
                 ),
               ],
             ),
@@ -214,13 +232,17 @@ class _PresetTile extends StatelessWidget {
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(6),
               border: Border.all(
-                color: selected ? PkTheme.green : PkTheme.muted.withValues(alpha: 0.25),
+                color: selected
+                    ? PkTheme.green
+                    : PkTheme.muted.withValues(alpha: 0.25),
               ),
             ),
             child: Row(
               children: [
                 Icon(
-                  selected ? Icons.radio_button_checked : Icons.radio_button_off,
+                  selected
+                      ? Icons.radio_button_checked
+                      : Icons.radio_button_off,
                   size: 18,
                   color: selected ? PkTheme.green : PkTheme.muted,
                 ),
@@ -239,7 +261,8 @@ class _PresetTile extends StatelessWidget {
                       ),
                       Text(
                         address,
-                        style: const TextStyle(fontSize: 12, color: PkTheme.muted),
+                        style:
+                            const TextStyle(fontSize: 12, color: PkTheme.muted),
                       ),
                     ],
                   ),

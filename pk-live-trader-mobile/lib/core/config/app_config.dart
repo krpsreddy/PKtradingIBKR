@@ -1,11 +1,13 @@
 import 'backend_link_mode.dart';
 
-/// Backend URLs — paper evolution on :8180 only.
+/// Backend URLs — paper evolution Java API on :8180 only
+/// (port 4300 is the laptop dashboard UI, not used by this app).
 class AppConfig {
   AppConfig._();
 
-  /// Default **Local Mac** preset (this machine on LAN).
-  static const String localMacLanApiBase = 'http://192.168.2.25:8180';
+  /// Default preset: Windows laptop over Tailscale (Java backend).
+  /// Override with --dart-define=API_BASE=... or a Manual IP in settings.
+  static const String localMacLanApiBase = 'http://100.82.103.68:8180';
 
   static const String apiBaseOverride = String.fromEnvironment('API_BASE');
 
@@ -17,6 +19,7 @@ class AppConfig {
   /// Phase 231 — viewer dashboard refresh (backend producer).
   static const Duration intradayRefreshInterval = Duration(seconds: 30);
   static const Duration positionsRefreshInterval = Duration(seconds: 30);
+
   /// Live marks from GET /api/quotes (IBKR ticks).
   static const Duration quotesInterval = Duration(seconds: 5);
   static const Duration monitorInterval = Duration(seconds: 15);
@@ -57,8 +60,9 @@ class AppConfig {
     return '${uri.host}:$port';
   }
 
-  static ({String label, String address, String base}) get localMacLanPreset => (
-        label: 'Local Mac',
+  static ({String label, String address, String base}) get localMacLanPreset =>
+      (
+        label: 'Laptop (Tailscale)',
         address: hostPortLabel(localMacLanApiBase),
         base: localMacLanApiBase,
       );
@@ -66,11 +70,13 @@ class AppConfig {
   static bool isLocalMacLanBase(String apiBase) {
     final uri = Uri.tryParse(apiBase);
     if (uri == null || uri.host.isEmpty) return false;
-    return uri.host == '192.168.2.25' && (uri.hasPort ? uri.port : paperPort) == paperPort;
+    return uri.host == '100.82.103.68' &&
+        (uri.hasPort ? uri.port : paperPort) == paperPort;
   }
 
   /// Normalize user input to `http://host:8180`.
-  static String? normalizeManualBase(String input, {int defaultPort = paperPort}) {
+  static String? normalizeManualBase(String input,
+      {int defaultPort = paperPort}) {
     var s = input.trim();
     if (s.isEmpty) return null;
     if (!s.contains('://')) s = 'http://$s';
