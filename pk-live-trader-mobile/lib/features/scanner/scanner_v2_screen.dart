@@ -212,6 +212,8 @@ class _ScannerV2ScreenState extends ConsumerState<ScannerV2Screen> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      isDismissible: true,
+      enableDrag: true,
       backgroundColor: PkTheme.panel,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(14)),
@@ -220,7 +222,7 @@ class _ScannerV2ScreenState extends ConsumerState<ScannerV2Screen> {
         expand: false,
         initialChildSize: 0.75,
         minChildSize: 0.4,
-        maxChildSize: 0.95,
+        maxChildSize: 0.9,
         builder: (context, scroll) => _DetailsSheet(
           row: row,
           scoreLabels: scoreLabels,
@@ -1008,28 +1010,60 @@ class _DetailsSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListView(
-      controller: scrollController,
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+    final title = row.company == null || row.company!.isEmpty
+        ? row.symbol
+        : '${row.symbol} — ${row.company}';
+    return Column(
       children: [
-        Center(
-          child: Container(
-            width: 36,
-            height: 4,
-            margin: const EdgeInsets.only(bottom: 12),
-            decoration: BoxDecoration(
-                color: PkTheme.border, borderRadius: BorderRadius.circular(2)),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 8, 4, 0),
+          child: Column(
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 4),
+                  decoration: BoxDecoration(
+                    color: PkTheme.border,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+                      child: Text(
+                        title,
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                          color: PkTheme.text,
+                        ),
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Close',
+                    icon: const Icon(Icons.close, color: PkTheme.text),
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
+                ],
+              ),
+            ],
           ),
         ),
-        Text(
-          row.company == null || row.company!.isEmpty
-              ? row.symbol
-              : '${row.symbol} — ${row.company}',
-          style: const TextStyle(
-              fontSize: 18, fontWeight: FontWeight.w700, color: PkTheme.text),
+        const Divider(height: 1),
+        Expanded(
+          child: ListView(
+            controller: scrollController,
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+            children: _blocks(),
+          ),
         ),
-        const SizedBox(height: 8),
-        ..._blocks(),
       ],
     );
   }
