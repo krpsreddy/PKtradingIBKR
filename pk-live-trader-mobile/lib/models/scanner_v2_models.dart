@@ -400,6 +400,102 @@ List<String> uniqueSections(List<ScannerV2Row> rows) {
   return out;
 }
 
+/// Official result groups, shown in this order. Other sections follow in
+/// first-seen order. Sorting here is display-only and does not change ranks.
+const kScannerPrimarySections = [
+  'QUALIFIED',
+  'WATCH',
+  'WAIT FOR PULLBACK',
+  'BREAKOUT / EXTENDED',
+  'DEMOTED / FILTERED',
+];
+
+const kScannerGroupTopN = 10;
+
+/// Numeric score for display sorting; non-numeric values are treated as missing.
+double? scannerScoreValue(dynamic v) {
+  if (v is num && v.isFinite) return v.toDouble();
+  if (v is String) return double.tryParse(v);
+  return null;
+}
+
+String scannerSectionTitle(String section) {
+  return switch (section) {
+    'QUALIFIED' => 'Qualified',
+    'WATCH' => 'Watch',
+    'WAIT FOR PULLBACK' => 'Wait for pullback',
+    'BREAKOUT / EXTENDED' => 'Breakout / extended',
+    'DEMOTED / FILTERED' => 'Demoted',
+    '' => 'Ungrouped',
+    _ => section,
+  };
+}
+
+/// One section's rows, already sorted by score descending (best first).
+class ScannerSectionGroup {
+  const ScannerSectionGroup({required this.section, required this.rows});
+
+  final String section;
+  final List<ScannerV2Row> rows;
+
+  /// Full group size; use this in headers even when the list is truncated.
+  int get total => rows.length;
+
+  List<ScannerV2Row> visibleRows({
+    required bool showAll,
+    int topN = kScannerGroupTopN,
+  }) {
+    if (showAll || rows.length <= topN) return rows;
+    return rows.sublist(0, topN);
+  }
+}
+
+/// Groups [rows] by section and sorts each group by score descending.
+/// Ties and missing scores keep their original relative order (nulls last).
+List<ScannerSectionGroup> groupScannerRowsBySection(List<ScannerV2Row> rows) {
+  final buckets = <String, List<(int, ScannerV2Row)>>{};
+  final extraOrder = <String>[];
+  for (var i = 0; i < rows.length; i++) {
+    final row = rows[i];
+    final sec = row.section ?? '';
+    if (!buckets.containsKey(sec)) {
+      buckets[sec] = [];
+      if (!kScannerPrimarySections.contains(sec) && sec.isNotEmpty) {
+        extraOrder.add(sec);
+      } else if (sec.isEmpty) {
+        extraOrder.add(sec);
+      }
+    }
+    buckets[sec]!.add((i, row));
+  }
+
+  final order = <String>[
+    for (final sec in kScannerPrimarySections)
+      if (buckets.containsKey(sec)) sec,
+    ...extraOrder,
+  ];
+
+  return [
+    for (final sec in order)
+      ScannerSectionGroup(section: sec, rows: _sortByScoreDesc(buckets[sec]!)),
+  ];
+}
+
+List<ScannerV2Row> _sortByScoreDesc(List<(int, ScannerV2Row)> indexed) {
+  final copy = [...indexed];
+  copy.sort((a, b) {
+    final sa = scannerScoreValue(a.$2.score);
+    final sb = scannerScoreValue(b.$2.score);
+    if (sa == null && sb == null) return a.$1.compareTo(b.$1);
+    if (sa == null) return 1;
+    if (sb == null) return -1;
+    final cmp = sb.compareTo(sa);
+    if (cmp != 0) return cmp;
+    return a.$1.compareTo(b.$1);
+  });
+  return [for (final item in copy) item.$2];
+}
+
 /// Display helper matching the web UI: integers as-is, otherwise 2 decimals.
 String formatScannerValue(dynamic v) {
   if (v == null || v == '') return '—';

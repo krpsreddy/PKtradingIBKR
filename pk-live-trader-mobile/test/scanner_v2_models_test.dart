@@ -157,6 +157,67 @@ void main() {
     });
   });
 
+  group('groupScannerRowsBySection', () {
+    ScannerV2Row row(String symbol, String section, dynamic score) =>
+        ScannerV2Row({
+          'symbol': symbol,
+          'section': section,
+          'score': score,
+        });
+
+    test('sorts each group by score descending, nulls last, ties stable', () {
+      final rows = [
+        row('LOW', 'QUALIFIED', 10),
+        row('TIE_A', 'QUALIFIED', 50),
+        row('TIE_B', 'QUALIFIED', 50),
+        row('BEST', 'QUALIFIED', 90),
+        row('NONE', 'QUALIFIED', null),
+        row('WATCH1', 'WATCH', 5),
+        row('WATCH2', 'WATCH', 40),
+      ];
+      final groups = groupScannerRowsBySection(rows);
+      expect(groups.map((g) => g.section).toList(), ['QUALIFIED', 'WATCH']);
+      expect(
+        groups[0].rows.map((r) => r.symbol).toList(),
+        ['BEST', 'TIE_A', 'TIE_B', 'LOW', 'NONE'],
+      );
+      expect(
+        groups[1].rows.map((r) => r.symbol).toList(),
+        ['WATCH2', 'WATCH1'],
+      );
+    });
+
+    test('uses official group order and keeps full totals when truncating', () {
+      final rows = [
+        row('D1', 'DEMOTED / FILTERED', 1),
+        row('Q2', 'QUALIFIED', 20),
+        row('W1', 'WATCH', 11),
+        row('B1', 'BREAKOUT / EXTENDED', 8),
+        row('P1', 'WAIT FOR PULLBACK', 9),
+        row('OTHER', 'NO SETUP', 3),
+        for (var i = 0; i < 12; i++) row('Q$i', 'QUALIFIED', 10 + i),
+      ];
+      final groups = groupScannerRowsBySection(rows);
+      expect(groups.map((g) => g.section).toList(), [
+        'QUALIFIED',
+        'WATCH',
+        'WAIT FOR PULLBACK',
+        'BREAKOUT / EXTENDED',
+        'DEMOTED / FILTERED',
+        'NO SETUP',
+      ]);
+      final qualified = groups.first;
+      expect(qualified.total, 13);
+      expect(qualified.visibleRows(showAll: false), hasLength(10));
+      expect(
+        qualified.visibleRows(showAll: false).map((r) => r.symbol).toList(),
+        ['Q11', 'Q2', 'Q10', 'Q9', 'Q8', 'Q7', 'Q6', 'Q5', 'Q4', 'Q3'],
+      );
+      expect(qualified.visibleRows(showAll: true), hasLength(13));
+      expect(qualified.visibleRows(showAll: true).last.symbol, 'Q0');
+    });
+  });
+
   group('formatScannerValue', () {
     test('matches the web UI number formatting and omits empty values', () {
       expect(formatScannerValue(null), '—');

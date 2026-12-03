@@ -691,7 +691,7 @@ class _Filters extends StatelessWidget {
   }
 }
 
-class _ResultsTable extends StatelessWidget {
+class _ResultsTable extends StatefulWidget {
   const _ResultsTable({
     required this.rows,
     required this.onMore,
@@ -703,8 +703,16 @@ class _ResultsTable extends StatelessWidget {
   final bool showGrok;
 
   @override
+  State<_ResultsTable> createState() => _ResultsTableState();
+}
+
+class _ResultsTableState extends State<_ResultsTable> {
+  /// Sections whose 'Show all (N)' toggle is on. Default is top 10.
+  final Set<String> _showAll = <String>{};
+
+  @override
   Widget build(BuildContext context) {
-    if (rows.isEmpty) {
+    if (widget.rows.isEmpty) {
       return const Padding(
         padding: EdgeInsets.symmetric(vertical: 16),
         child: Center(
@@ -712,6 +720,7 @@ class _ResultsTable extends StatelessWidget {
         ),
       );
     }
+    final groups = groupScannerRowsBySection(widget.rows);
     return Container(
       decoration: BoxDecoration(
         border: Border.all(color: PkTheme.border),
@@ -740,20 +749,89 @@ class _ResultsTable extends StatelessWidget {
                     flex: 2,
                     child:
                         Text('Target', style: _h, textAlign: TextAlign.right)),
-                if (showGrok)
+                if (widget.showGrok)
                   const Expanded(flex: 3, child: Text('Grok news', style: _h)),
               ],
             ),
           ),
-          const Divider(height: 1),
-          for (var i = 0; i < rows.length; i++) ...[
-            if (i > 0) const Divider(height: 1),
-            _ResultRow(
-              row: rows[i],
-              showGrok: showGrok,
-              onMore: () => onMore(rows[i]),
+          for (final group in groups) ...[
+            const Divider(height: 1),
+            _GroupHeader(
+              title: scannerSectionTitle(group.section),
+              total: group.total,
             ),
+            for (final row in group.visibleRows(
+              showAll: _showAll.contains(group.section),
+            )) ...[
+              const Divider(height: 1),
+              _ResultRow(
+                row: row,
+                showGrok: widget.showGrok,
+                onMore: () => widget.onMore(row),
+              ),
+            ],
+            if (group.total > kScannerGroupTopN)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  onPressed: () {
+                    setState(() {
+                      if (_showAll.contains(group.section)) {
+                        _showAll.remove(group.section);
+                      } else {
+                        _showAll.add(group.section);
+                      }
+                    });
+                  },
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
+                  ),
+                  child: Text(
+                    _showAll.contains(group.section)
+                        ? 'Show top 10'
+                        : 'Show all (${group.total})',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ),
+              ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+class _GroupHeader extends StatelessWidget {
+  const _GroupHeader({required this.title, required this.total});
+
+  final String title;
+  final int total;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              title,
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: PkTheme.text,
+              ),
+            ),
+          ),
+          Text(
+            '$total',
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: PkTheme.muted,
+            ),
+          ),
         ],
       ),
     );
