@@ -224,6 +224,11 @@ void main() {
       dynamic live,
       dynamic priceClose = 50,
       dynamic entry = 50,
+      dynamic stop = 48,
+      dynamic t1 = 60,
+      dynamic rr1 = 3,
+      String? priceStatus = 'LIVE',
+      String? label = 'PROMISING-UNCONFIRMED',
       dynamic chasing = false,
       dynamic crossesHold = false,
       String? earningsStatus = 'ESTIMATED',
@@ -237,6 +242,11 @@ void main() {
         if (live != null) 'live': live,
         'price_close': priceClose,
         'entry': entry,
+        'stop': stop,
+        't1': t1,
+        'rr1': rr1,
+        if (priceStatus != null) 'price_status': priceStatus,
+        if (label != null) 'label': label,
         'chasing': chasing,
         'crosses_hold': crossesHold,
         if (earningsStatus != null) 'earnings_status': earningsStatus,
@@ -280,7 +290,98 @@ void main() {
       );
     });
 
-    test('fails closed when a required field is missing or the row is not Qualified', () {
+    test('PRICE NOT LIVE when the quote is not a LIVE regular-session print',
+        () {
+      expect(
+        scannerBuyBadge(row(priceStatus: 'PREVIOUS CLOSE'), regime: regime),
+        ScannerBuyBadge.priceNotLive,
+      );
+      expect(
+        scannerBuyBadge(row(priceStatus: 'DELAYED'), regime: regime),
+        ScannerBuyBadge.priceNotLive,
+      );
+      expect(
+        scannerBuyBadge(row(priceStatus: 'NOT VERIFIED'), regime: regime),
+        ScannerBuyBadge.priceNotLive,
+      );
+      expect(
+        scannerBuyBadge(row(priceStatus: null), regime: regime),
+        ScannerBuyBadge.priceNotLive,
+      );
+      // A non-live quote above entry is still PRICE NOT LIVE, not WAIT.
+      expect(
+        scannerBuyBadge(
+          row(priceClose: 51, entry: 50, priceStatus: 'PREVIOUS CLOSE'),
+          regime: regime,
+        ),
+        ScannerBuyBadge.priceNotLive,
+      );
+    });
+
+    test('requires rr1 of at least 2 to T1', () {
+      expect(
+        scannerBuyBadge(row(rr1: 1.84), regime: regime),
+        isNull,
+      );
+      expect(
+        scannerBuyBadge(row(rr1: null), regime: regime),
+        isNull,
+      );
+      expect(
+        scannerBuyBadge(row(rr1: 2), regime: regime),
+        ScannerBuyBadge.readyToBuy,
+      );
+    });
+
+    test('withholds READY when the stop is under 1% or T1 is under 2%', () {
+      // stop 0.54% below entry, T1 otherwise fine
+      expect(
+        scannerBuyBadge(row(entry: 31.54, stop: 31.37, t1: 40, rr1: 3),
+            regime: regime),
+        isNull,
+      );
+      // T1 only 1.01% above entry, stop otherwise fine
+      expect(
+        scannerBuyBadge(row(entry: 31.54, stop: 30, t1: 31.86, rr1: 3),
+            regime: regime),
+        isNull,
+      );
+      // missing geometry fails closed
+      expect(
+        scannerBuyBadge(row(stop: null), regime: regime),
+        isNull,
+      );
+      expect(
+        scannerBuyBadge(row(t1: null), regime: regime),
+        isNull,
+      );
+      // exact floors still pass
+      expect(
+        scannerBuyBadge(row(entry: 50, stop: 49.5, t1: 51, rr1: 2),
+            regime: regime),
+        ScannerBuyBadge.readyToBuy,
+      );
+    });
+
+    test('scannerRowStatusLine shows label and price_status compactly', () {
+      expect(
+        scannerRowStatusLine(row()),
+        'PROMISING-UNCONFIRMED · LIVE',
+      );
+      expect(
+        scannerRowStatusLine(row(label: null, priceStatus: 'PREVIOUS CLOSE')),
+        'PREVIOUS CLOSE',
+      );
+      expect(
+        scannerRowStatusLine(
+            row(label: 'PROMISING-UNCONFIRMED', priceStatus: null)),
+        'PROMISING-UNCONFIRMED',
+      );
+    });
+
+    test(
+        'fails closed when a required field is missing or the row is not Qualified',
+        () {
       expect(scannerBuyBadge(row(), regime: null), isNull);
       expect(scannerBuyBadge(row(), regime: ''), isNull);
       expect(scannerBuyBadge(row(), regime: 'bearish'), isNull);
@@ -307,13 +408,19 @@ void main() {
       );
     });
 
-    test('orders Qualified as READY, then WAIT, then the rest, each by score', () {
+    test('orders Qualified as READY, then WAIT, then the rest, each by score',
+        () {
       final rows = [
         row(symbol: 'REST_HI', score: 90, crossesHold: true),
         row(symbol: 'WAIT_LO', score: 40, priceClose: 60, entry: 50),
         row(symbol: 'READY_LO', score: 50, priceClose: 49, entry: 50),
         row(symbol: 'WAIT_HI', score: 70, priceClose: 60, entry: 50),
         row(symbol: 'READY_HI', score: 80, priceClose: 40, entry: 50),
+        row(
+          symbol: 'NOLIVE_HI',
+          score: 85,
+          priceStatus: 'PREVIOUS CLOSE',
+        ),
         row(symbol: 'REST_LO', score: 30, chasing: true),
         const ScannerV2Row({
           'symbol': 'WATCH1',
@@ -325,9 +432,17 @@ void main() {
       expect(groups.map((g) => g.section).toList(), ['QUALIFIED', 'WATCH']);
       expect(
         groups.first.rows.map((r) => r.symbol).toList(),
-        ['READY_HI', 'READY_LO', 'WAIT_HI', 'WAIT_LO', 'REST_HI', 'REST_LO'],
+        [
+          'READY_HI',
+          'READY_LO',
+          'WAIT_HI',
+          'WAIT_LO',
+          'REST_HI',
+          'NOLIVE_HI',
+          'REST_LO',
+        ],
       );
-      expect(groups.first.total, 6);
+      expect(groups.first.total, 7);
       expect(groups.last.rows.single.symbol, 'WATCH1');
     });
   });
@@ -438,7 +553,9 @@ void main() {
       );
     }
 
-    test('ignores market clock and runner elapsed so polls do not rebuild results', () {
+    test(
+        'ignores market clock and runner elapsed so polls do not rebuild results',
+        () {
       final a = status(elapsed: 10, nowEt: '23:00 ET');
       final b = status(elapsed: 20, nowEt: '23:00:08 ET');
       expect(scannerStatusSameResults(a, b), isTrue);
@@ -470,7 +587,8 @@ void main() {
         ),
         type: DioExceptionType.badResponse,
       );
-      final mapped = ScannerV2Api.mapDioException(err, 'Cannot reach scanner server');
+      final mapped =
+          ScannerV2Api.mapDioException(err, 'Cannot reach scanner server');
       expect(mapped, isA<ScannerV2AuthException>());
       expect(mapped.toString(), isNot(contains('Cannot reach')));
     });
@@ -480,7 +598,8 @@ void main() {
         requestOptions: RequestOptions(path: '/api/status'),
         type: DioExceptionType.connectionTimeout,
       );
-      final mapped = ScannerV2Api.mapDioException(err, 'Cannot reach scanner server');
+      final mapped =
+          ScannerV2Api.mapDioException(err, 'Cannot reach scanner server');
       expect(mapped, isA<ScannerV2ApiException>());
       expect(mapped.toString(), 'Cannot reach scanner server');
     });

@@ -99,8 +99,10 @@ String scannerResultsFingerprint(ScannerV2StatusResponse s) {
   final c = s.latest.counts;
   final meta = s.latest.meta;
   final grok = s.grokNews;
-  final first = s.rows.isEmpty ? '' : '${s.rows.first.symbol}:${s.rows.first.score}';
-  final last = s.rows.length < 2 ? '' : '${s.rows.last.symbol}:${s.rows.last.score}';
+  final first =
+      s.rows.isEmpty ? '' : '${s.rows.first.symbol}:${s.rows.first.score}';
+  final last =
+      s.rows.length < 2 ? '' : '${s.rows.last.symbol}:${s.rows.last.score}';
   return [
     s.runner.state,
     s.runner.startedEt,
@@ -129,11 +131,13 @@ String scannerResultsFingerprint(ScannerV2StatusResponse s) {
   ].join('|');
 }
 
-bool scannerStatusSameResults(ScannerV2StatusResponse a, ScannerV2StatusResponse b) {
+bool scannerStatusSameResults(
+    ScannerV2StatusResponse a, ScannerV2StatusResponse b) {
   return scannerResultsFingerprint(a) == scannerResultsFingerprint(b);
 }
 
-bool scannerStatusSameProgress(ScannerV2StatusResponse a, ScannerV2StatusResponse b) {
+bool scannerStatusSameProgress(
+    ScannerV2StatusResponse a, ScannerV2StatusResponse b) {
   return a.runner.state == b.runner.state &&
       a.runner.statusLabel == b.runner.statusLabel &&
       a.runner.elapsedS == b.runner.elapsedS &&
@@ -521,7 +525,8 @@ class ScannerSectionGroup {
 
 /// Groups [rows] by section and sorts each group by score descending.
 /// In Qualified, READY TO BUY is first, then WAIT FOR ENTRY, then the rest
-/// (each bucket still score-desc). [regime] is required for those badges.
+/// (PRICE NOT LIVE and unbadged; each bucket still score-desc). [regime]
+/// is required for those badges.
 /// Ties and missing scores keep their original relative order (nulls last).
 List<ScannerSectionGroup> groupScannerRowsBySection(
   List<ScannerV2Row> rows, {
@@ -585,7 +590,8 @@ List<ScannerV2Row> _sortQualified(
     return switch (scannerBuyBadge(row, regime: regime)) {
       ScannerBuyBadge.readyToBuy => 0,
       ScannerBuyBadge.waitForEntry => 1,
-      null => 2,
+      // PRICE NOT LIVE and unbadged names stay in the "rest" bucket.
+      ScannerBuyBadge.priceNotLive || null => 2,
     };
   }
 
@@ -599,12 +605,13 @@ List<ScannerV2Row> _sortQualified(
 }
 
 /// Display-only buy hint. Never shown unless every required field is present.
-enum ScannerBuyBadge { readyToBuy, waitForEntry }
+enum ScannerBuyBadge { readyToBuy, waitForEntry, priceNotLive }
 
 extension ScannerBuyBadgeLabel on ScannerBuyBadge {
   String get label => switch (this) {
         ScannerBuyBadge.readyToBuy => 'READY TO BUY',
         ScannerBuyBadge.waitForEntry => 'WAIT FOR ENTRY',
+        ScannerBuyBadge.priceNotLive => 'PRICE NOT LIVE',
       };
 }
 
@@ -612,6 +619,27 @@ extension ScannerBuyBadgeLabel on ScannerBuyBadge {
 double? scannerLivePrice(ScannerV2Row row) {
   return scannerScoreValue(row.field('live')) ??
       scannerScoreValue(row.field('price_close'));
+}
+
+/// True only for the scanner's LIVE regular-session status. DELAYED,
+/// PREVIOUS CLOSE, NOT VERIFIED, and a missing status all fail closed.
+bool scannerPriceIsLiveRegularSession(ScannerV2Row row) {
+  final s = _str(row.field('price_status'));
+  if (s == null) return false;
+  return s.trim().toUpperCase() == 'LIVE';
+}
+
+/// Compact row subtitle: PROMISING-UNCONFIRMED / price_status when present.
+String? scannerRowStatusLine(ScannerV2Row row) {
+  final label = _str(row.field('label')) ??
+      _str(row.field('status')) ??
+      _str(row.field('label_text'));
+  final priceStatus = _str(row.field('price_status'));
+  if (label == null && priceStatus == null) return null;
+  if (label == null) return priceStatus;
+  if (priceStatus == null) return label;
+  if (label == priceStatus) return label;
+  return '$label · $priceStatus';
 }
 
 /// True only for explicit bear / bearish regime labels.
@@ -628,19 +656,44 @@ bool _earningsHoldOk(ScannerV2Row row) {
   return _str(row.field('earnings_status')) != null;
 }
 
+/// rr1 to T1 must be present and at least 2.
+bool scannerRewardToT1Ok(ScannerV2Row row) {
+  final rr1 = scannerScoreValue(row.field('rr1'));
+  return rr1 != null && rr1 >= 2;
+}
+
+/// Stop at least 1% below entry, and T1 at least 2% above entry.
+bool scannerStopAndTargetOk(ScannerV2Row row) {
+  final entry = scannerScoreValue(row.entry);
+  final stop = scannerScoreValue(row.stop);
+  final t1 = scannerScoreValue(row.target);
+  if (entry == null || stop == null || t1 == null || entry == 0) return false;
+  final span = entry.abs();
+  if ((entry - stop) / span < 0.01) return false;
+  if ((t1 - entry) / span < 0.02) return false;
+  return true;
+}
+
 /// Qualified-only badge from existing row fields and the scan's market regime.
-/// If [live] is above [entry] but every other gate passes, returns
-/// [ScannerBuyBadge.waitForEntry]. Missing fields or a bearish/unknown
-/// regime return null (no READY badge).
+/// READY TO BUY requires a LIVE regular-session quote at or under entry,
+/// rr1 >= 2, stop at least 1% below entry, and T1 at least 2% above entry.
+/// A live quote above entry (with the other gates) is WAIT FOR ENTRY.
+/// If those plan gates pass but the quote is not LIVE, the badge is
+/// PRICE NOT LIVE. Missing fields or a bearish/unknown regime return null.
 ScannerBuyBadge? scannerBuyBadge(ScannerV2Row row, {String? regime}) {
   if ((row.section ?? '') != 'QUALIFIED') return null;
   if (regime == null || regime.trim().isEmpty) return null;
   if (scannerRegimeIsBearish(regime)) return null;
   if (row.field('chasing') != false) return null;
   if (!_earningsHoldOk(row)) return null;
+  if (!scannerRewardToT1Ok(row)) return null;
+  if (!scannerStopAndTargetOk(row)) return null;
   final price = scannerLivePrice(row);
   final entry = scannerScoreValue(row.entry);
   if (price == null || entry == null) return null;
+  if (!scannerPriceIsLiveRegularSession(row)) {
+    return ScannerBuyBadge.priceNotLive;
+  }
   if (price <= entry) return ScannerBuyBadge.readyToBuy;
   return ScannerBuyBadge.waitForEntry;
 }

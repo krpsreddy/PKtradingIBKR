@@ -888,6 +888,16 @@ class _ResultRow extends StatelessWidget {
                         const SizedBox(height: 3),
                         _BuyBadge(badge: badge!),
                       ],
+                      if (scannerRowStatusLine(row) != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          scannerRowStatusLine(row)!,
+                          style: const TextStyle(
+                              fontSize: 9, color: PkTheme.muted),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
                       if (row.section != null)
                         Text(row.section!,
                             style: const TextStyle(
@@ -1405,9 +1415,11 @@ class _BuyBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = badge == ScannerBuyBadge.readyToBuy
-        ? PkTheme.green
-        : PkTheme.yellow;
+    final color = switch (badge) {
+      ScannerBuyBadge.readyToBuy => PkTheme.green,
+      ScannerBuyBadge.waitForEntry => PkTheme.yellow,
+      ScannerBuyBadge.priceNotLive => PkTheme.blue,
+    };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
