@@ -119,6 +119,7 @@ class _ScannerV2ScreenState extends ConsumerState<ScannerV2Screen> {
           const SizedBox(height: 6),
           _ResultsTable(
             rows: view.visibleRows,
+            regime: view.status?.latest.meta['regime']?.toString(),
             showGrok: view.status?.settings.grokNewsCheck == true,
             onMore: (row) => _openDetails(
               context,
@@ -695,11 +696,13 @@ class _ResultsTable extends StatefulWidget {
   const _ResultsTable({
     required this.rows,
     required this.onMore,
+    this.regime,
     this.showGrok = false,
   });
 
   final List<ScannerV2Row> rows;
   final ValueChanged<ScannerV2Row> onMore;
+  final String? regime;
   final bool showGrok;
 
   @override
@@ -720,7 +723,10 @@ class _ResultsTableState extends State<_ResultsTable> {
         ),
       );
     }
-    final groups = groupScannerRowsBySection(widget.rows);
+    final groups = groupScannerRowsBySection(
+      widget.rows,
+      regime: widget.regime,
+    );
     return Container(
       decoration: BoxDecoration(
         border: Border.all(color: PkTheme.border),
@@ -766,6 +772,7 @@ class _ResultsTableState extends State<_ResultsTable> {
               const Divider(height: 1),
               _ResultRow(
                 row: row,
+                badge: scannerBuyBadge(row, regime: widget.regime),
                 showGrok: widget.showGrok,
                 onMore: () => widget.onMore(row),
               ),
@@ -845,11 +852,13 @@ class _ResultRow extends StatelessWidget {
   const _ResultRow({
     required this.row,
     required this.onMore,
+    this.badge,
     this.showGrok = false,
   });
 
   final ScannerV2Row row;
   final VoidCallback onMore;
+  final ScannerBuyBadge? badge;
   final bool showGrok;
 
   @override
@@ -875,6 +884,10 @@ class _ResultRow extends StatelessWidget {
                             fontWeight: FontWeight.w700,
                             color: PkTheme.text),
                       ),
+                      if (badge != null) ...[
+                        const SizedBox(height: 3),
+                        _BuyBadge(badge: badge!),
+                      ],
                       if (row.section != null)
                         Text(row.section!,
                             style: const TextStyle(
@@ -1383,6 +1396,36 @@ dynamic _present(dynamic v) {
   if (v == null || v == '') return null;
   if (v is List && v.isEmpty) return null;
   return v;
+}
+
+class _BuyBadge extends StatelessWidget {
+  const _BuyBadge({required this.badge});
+
+  final ScannerBuyBadge badge;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = badge == ScannerBuyBadge.readyToBuy
+        ? PkTheme.green
+        : PkTheme.yellow;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.18),
+        borderRadius: BorderRadius.circular(4),
+        border: Border.all(color: color),
+      ),
+      child: Text(
+        badge.label,
+        style: TextStyle(
+          fontSize: 9,
+          fontWeight: FontWeight.w700,
+          color: color,
+          letterSpacing: 0.3,
+        ),
+      ),
+    );
+  }
 }
 
 class _GrokBadge extends StatelessWidget {

@@ -451,8 +451,13 @@ class ScannerSectionGroup {
 }
 
 /// Groups [rows] by section and sorts each group by score descending.
+/// In Qualified, READY TO BUY is first, then WAIT FOR ENTRY, then the rest
+/// (each bucket still score-desc). [regime] is required for those badges.
 /// Ties and missing scores keep their original relative order (nulls last).
-List<ScannerSectionGroup> groupScannerRowsBySection(List<ScannerV2Row> rows) {
+List<ScannerSectionGroup> groupScannerRowsBySection(
+  List<ScannerV2Row> rows, {
+  String? regime,
+}) {
   final buckets = <String, List<(int, ScannerV2Row)>>{};
   final extraOrder = <String>[];
   for (var i = 0; i < rows.length; i++) {
@@ -477,23 +482,98 @@ List<ScannerSectionGroup> groupScannerRowsBySection(List<ScannerV2Row> rows) {
 
   return [
     for (final sec in order)
-      ScannerSectionGroup(section: sec, rows: _sortByScoreDesc(buckets[sec]!)),
+      ScannerSectionGroup(
+        section: sec,
+        rows: sec == 'QUALIFIED'
+            ? _sortQualified(buckets[sec]!, regime: regime)
+            : _sortByScoreDesc(buckets[sec]!),
+      ),
   ];
+}
+
+int _compareScoreDesc((int, ScannerV2Row) a, (int, ScannerV2Row) b) {
+  final sa = scannerScoreValue(a.$2.score);
+  final sb = scannerScoreValue(b.$2.score);
+  if (sa == null && sb == null) return a.$1.compareTo(b.$1);
+  if (sa == null) return 1;
+  if (sb == null) return -1;
+  final cmp = sb.compareTo(sa);
+  if (cmp != 0) return cmp;
+  return a.$1.compareTo(b.$1);
 }
 
 List<ScannerV2Row> _sortByScoreDesc(List<(int, ScannerV2Row)> indexed) {
   final copy = [...indexed];
+  copy.sort(_compareScoreDesc);
+  return [for (final item in copy) item.$2];
+}
+
+List<ScannerV2Row> _sortQualified(
+  List<(int, ScannerV2Row)> indexed, {
+  String? regime,
+}) {
+  int rank(ScannerV2Row row) {
+    return switch (scannerBuyBadge(row, regime: regime)) {
+      ScannerBuyBadge.readyToBuy => 0,
+      ScannerBuyBadge.waitForEntry => 1,
+      null => 2,
+    };
+  }
+
+  final copy = [...indexed];
   copy.sort((a, b) {
-    final sa = scannerScoreValue(a.$2.score);
-    final sb = scannerScoreValue(b.$2.score);
-    if (sa == null && sb == null) return a.$1.compareTo(b.$1);
-    if (sa == null) return 1;
-    if (sb == null) return -1;
-    final cmp = sb.compareTo(sa);
-    if (cmp != 0) return cmp;
-    return a.$1.compareTo(b.$1);
+    final cr = rank(a.$2).compareTo(rank(b.$2));
+    if (cr != 0) return cr;
+    return _compareScoreDesc(a, b);
   });
   return [for (final item in copy) item.$2];
+}
+
+/// Display-only buy hint. Never shown unless every required field is present.
+enum ScannerBuyBadge { readyToBuy, waitForEntry }
+
+extension ScannerBuyBadgeLabel on ScannerBuyBadge {
+  String get label => switch (this) {
+        ScannerBuyBadge.readyToBuy => 'READY TO BUY',
+        ScannerBuyBadge.waitForEntry => 'WAIT FOR ENTRY',
+      };
+}
+
+/// Prefer a live quote when present; otherwise fall back to price_close.
+double? scannerLivePrice(ScannerV2Row row) {
+  return scannerScoreValue(row.field('live')) ??
+      scannerScoreValue(row.field('price_close'));
+}
+
+/// True only for explicit bear / bearish regime labels.
+bool scannerRegimeIsBearish(String? regime) {
+  if (regime == null) return false;
+  final r = regime.trim().toLowerCase();
+  return r == 'bear' || r == 'bearish' || r.startsWith('bear');
+}
+
+bool _earningsHoldOk(ScannerV2Row row) {
+  // crosses_hold must be explicitly false; a missing flag fails closed.
+  if (row.field('crosses_hold') != false) return false;
+  // earnings_status must be present to treat the earnings check as complete.
+  return _str(row.field('earnings_status')) != null;
+}
+
+/// Qualified-only badge from existing row fields and the scan's market regime.
+/// If [live] is above [entry] but every other gate passes, returns
+/// [ScannerBuyBadge.waitForEntry]. Missing fields or a bearish/unknown
+/// regime return null (no READY badge).
+ScannerBuyBadge? scannerBuyBadge(ScannerV2Row row, {String? regime}) {
+  if ((row.section ?? '') != 'QUALIFIED') return null;
+  if (regime == null || regime.trim().isEmpty) return null;
+  if (scannerRegimeIsBearish(regime)) return null;
+  if (row.field('chasing') != false) return null;
+  if (!_earningsHoldOk(row)) return null;
+  final price = scannerLivePrice(row);
+  final entry = scannerScoreValue(row.entry);
+  if (price == null || entry == null) return null;
+  if (price <= entry) return ScannerBuyBadge.readyToBuy;
+  return ScannerBuyBadge.waitForEntry;
 }
 
 /// Display helper matching the web UI: integers as-is, otherwise 2 decimals.

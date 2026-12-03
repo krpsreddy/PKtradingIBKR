@@ -218,6 +218,120 @@ void main() {
     });
   });
 
+  group('scannerBuyBadge', () {
+    ScannerV2Row row({
+      String section = 'QUALIFIED',
+      dynamic live,
+      dynamic priceClose = 50,
+      dynamic entry = 50,
+      dynamic chasing = false,
+      dynamic crossesHold = false,
+      String? earningsStatus = 'ESTIMATED',
+      dynamic score = 80,
+      String symbol = 'AAA',
+    }) {
+      return ScannerV2Row({
+        'symbol': symbol,
+        'section': section,
+        'score': score,
+        if (live != null) 'live': live,
+        'price_close': priceClose,
+        'entry': entry,
+        'chasing': chasing,
+        'crosses_hold': crossesHold,
+        if (earningsStatus != null) 'earnings_status': earningsStatus,
+      });
+    }
+
+    const regime = 'sideways';
+
+    test('READY TO BUY when every Qualified gate passes', () {
+      expect(
+        scannerBuyBadge(row(priceClose: 49, entry: 50), regime: regime),
+        ScannerBuyBadge.readyToBuy,
+      );
+      expect(
+        scannerBuyBadge(row(priceClose: 50, entry: 50), regime: regime),
+        ScannerBuyBadge.readyToBuy,
+      );
+    });
+
+    test('prefers live price over price_close', () {
+      expect(
+        scannerBuyBadge(
+          row(live: 60, priceClose: 40, entry: 50),
+          regime: regime,
+        ),
+        ScannerBuyBadge.waitForEntry,
+      );
+      expect(
+        scannerBuyBadge(
+          row(live: 40, priceClose: 60, entry: 50),
+          regime: regime,
+        ),
+        ScannerBuyBadge.readyToBuy,
+      );
+    });
+
+    test('WAIT FOR ENTRY when only live price is above entry', () {
+      expect(
+        scannerBuyBadge(row(priceClose: 51, entry: 50), regime: regime),
+        ScannerBuyBadge.waitForEntry,
+      );
+    });
+
+    test('fails closed when a required field is missing or the row is not Qualified', () {
+      expect(scannerBuyBadge(row(), regime: null), isNull);
+      expect(scannerBuyBadge(row(), regime: ''), isNull);
+      expect(scannerBuyBadge(row(), regime: 'bearish'), isNull);
+      expect(scannerBuyBadge(row(), regime: 'bear'), isNull);
+      expect(
+        scannerBuyBadge(row(section: 'WATCH'), regime: regime),
+        isNull,
+      );
+      expect(scannerBuyBadge(row(chasing: true), regime: regime), isNull);
+      expect(scannerBuyBadge(row(chasing: null), regime: regime), isNull);
+      expect(scannerBuyBadge(row(crossesHold: true), regime: regime), isNull);
+      expect(scannerBuyBadge(row(crossesHold: null), regime: regime), isNull);
+      expect(
+        scannerBuyBadge(row(earningsStatus: null), regime: regime),
+        isNull,
+      );
+      expect(
+        scannerBuyBadge(row(priceClose: null, entry: 50), regime: regime),
+        isNull,
+      );
+      expect(
+        scannerBuyBadge(row(priceClose: 50, entry: null), regime: regime),
+        isNull,
+      );
+    });
+
+    test('orders Qualified as READY, then WAIT, then the rest, each by score', () {
+      final rows = [
+        row(symbol: 'REST_HI', score: 90, crossesHold: true),
+        row(symbol: 'WAIT_LO', score: 40, priceClose: 60, entry: 50),
+        row(symbol: 'READY_LO', score: 50, priceClose: 49, entry: 50),
+        row(symbol: 'WAIT_HI', score: 70, priceClose: 60, entry: 50),
+        row(symbol: 'READY_HI', score: 80, priceClose: 40, entry: 50),
+        row(symbol: 'REST_LO', score: 30, chasing: true),
+        const ScannerV2Row({
+          'symbol': 'WATCH1',
+          'section': 'WATCH',
+          'score': 99,
+        }),
+      ];
+      final groups = groupScannerRowsBySection(rows, regime: regime);
+      expect(groups.map((g) => g.section).toList(), ['QUALIFIED', 'WATCH']);
+      expect(
+        groups.first.rows.map((r) => r.symbol).toList(),
+        ['READY_HI', 'READY_LO', 'WAIT_HI', 'WAIT_LO', 'REST_HI', 'REST_LO'],
+      );
+      expect(groups.first.total, 6);
+      expect(groups.last.rows.single.symbol, 'WATCH1');
+    });
+  });
+
   group('formatScannerValue', () {
     test('matches the web UI number formatting and omits empty values', () {
       expect(formatScannerValue(null), '—');
