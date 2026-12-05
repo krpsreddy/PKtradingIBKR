@@ -1,194 +1,97 @@
 # Session Handoff — pktradingIBKR
 
-> **Purpose:** Everything needed to continue in a fresh Cursor chat.  
-> **Refresh:** Say **"prepare session handoff"** to update this file.  
-> **Long-term memory:** [`PROJECT_MEMORY.md`](./PROJECT_MEMORY.md)
+> **Purpose:** Everything needed to continue in a fresh chat.  
+> **Refresh:** Say **"prepare session handoff"** to update this file. Nightly Grok handoff is 9:00 PM or 9:30 PM America/Toronto.  
+> **Long-term memory:** [`PROJECT_MEMORY.md`](./PROJECT_MEMORY.md) is older than this file. Prefer this handoff for 5 Dec 2026.  
+> **Research copy:** `F:\pk-research\knowledge\SESSION_HANDOFF_2026-12-05.md`
 
-**Handoff date:** 2026-05-25  
-**Latest completed phase:** 169 — Conviction Calibration + Trader UX Stabilization
+**Handoff date:** 2026-12-05, about 12:20 PM America/Toronto  
+**Previous handoff:** 2026-05-25, phase 169. That phase is not the current production state.
 
----
-
-## Latest Completed Phase (169)
-
-### Goals
-- Spread flat conviction clusters (67–72) into actionable ranks (95+, 90+, etc.)
-- Dominant trader actions (ENTER NOW, ADD ON PB, WAIT FOR ACCEPTANCE)
-- Lifecycle visualization bar on cards and feed
-- Dark theme semantic tokens
-- Execution vs research operating mode separation
-- Unify top opportunity with nano feed #1
-
-### Architecture added
-| Layer | Path |
-|-------|------|
-| Conviction calibration (FE) | `frontend/src/app/services/conviction-calibration/` |
-| Conviction calibration (BE) | `src/main/java/.../ConvictionCalibrationEngine.java` |
-| Action dominance | `frontend/src/app/services/action-dominance/` |
-| Lifecycle engine | `frontend/src/app/services/execution-lifecycle/` |
-| Enrichment pipeline | `frontend/src/app/services/execution-intelligence/` |
-| Lifecycle bar component | `frontend/src/app/components/execution-lifecycle-bar/` |
-| Theme tokens | `frontend/src/app/styles/_execution-theme.tokens.scss` |
-| Trader operating mode | `frontend/src/app/services/trader-operating-mode.service.ts` |
-
-### APIs added/changed
-- `PATCH /api/strategy-memory/{id}/thresholds` — in-memory threshold tuning
-
-### UI changes
-- Hero top card with conviction, dominant action, lifecycle bar, rarity badge
-- Feed rows show calibrated conviction, urgency, lifecycle bar
-- Confirmed/Early toggle now interactive
-- Review tabs filtered by `TraderOperatingModeService` in execution mode
-- Semantic dark theme tokens on sidebar, feed, cards
-
-### Unresolved from Phase 169
-- Dual scanner pipeline (30s + 1s) not fully unified
-- Strategy threshold PATCH not persisted to disk
-- Sidebar SCSS not fully tokenized
+No passwords or tokens belong in this file.
 
 ---
 
-## Latest Architectural Decisions
+## Production right now
 
-1. **Nano feed is primary** for top opportunity and live execution feed; 30s scanner remains for live opportunity rows and watchlist grouping.
-2. **Conviction calibrated twice** — backend cohort spread on feed build, frontend enrichment on poll.
-3. **No legacy OPEN_MOM/CONT in live ranking** — only in chart marker adapters and HYBRID comparison mode.
-4. **Advisory only** — no order execution endpoints; all actions are UI guidance.
-5. **Backend offload (164)** — intelligence snapshots computed on JVM; browser consumes REST.
-6. **ngrok dev** — API calls use relative `/api` proxied through Angular dev server (not direct localhost:8080 from browser).
+Windows laptop. PID 8996. Port 8180. Directory `F:\pk-windows-production`.
 
----
+Started 12:06 PM America/Toronto on 5 Dec 2026.
 
-## Active Bugs / Issues
+JAR SHA-256 `76FFC10E72B9A00098D5B867738AC256DA292F65DD8126ECA0AB4884DFD860CC`.
 
-| Bug | Status | Workaround |
-|-----|--------|------------|
-| Angular dev server OOM (exit 137) | Intermittent | Restart `npm start` |
-| ngrok free URLs change on restart | Expected | Re-read `dev/ngrok/.ngrok-urls.env` |
-| Live opportunity rows may still use 30s scanner data | Known | Phase 170 unification |
-| Spring Boot must run locally for ngrok proxy | Expected | `mvn spring-boot:run` on :8080 |
+Backup of the previous JAR: `C:\Users\Purushotham\intraday_recovery_backfill\deploy_backup_20261205_scanner\`, SHA-256 `3C41C29B49928EDBB9A52DCB322DF203FD1A89C42E2A9773E8D43C02844076CC`.
+
+Process flags that must stay: `MANUAL_ASSIST`, auto-paper false, live execution false, paper research false, IBKR host `127.0.0.1`, every IBKR port `1`. Do not use `run-production.ps1` or `run-backend-jar.ps1` for a restart.
+
+`GET /api/scanner/contract` returns ranking `dominance-v1` version `1.0.0` and contract `ranked-opportunity-v1`.
+
+This deploy is scanner correctness. It is not a claim that the scanner is profitable.
 
 ---
 
-## Next Priorities
+## Code that is current
 
-1. **Phase 170 (suggested):** Unify live opportunity rows onto nano feed — single pipeline
-2. Persist strategy memory threshold edits to JSON/DB
-3. WebSocket execution feed (replace 1.5s poll)
-4. Virtual scroll on feed + collapse weak rows by default
-5. Complete legacy removal from chart live markers (keep replay history only)
-6. Replay lifecycle transition animation
+| Work | Where | Commit |
+|---|---|---|
+| Regime v3, ranking correctness, null-safe RVOL, versioned ranking and patterns | Local git `C:\Users\Purushotham\intraday_recovery_backfill\ws2_regime_v3`, branch `scanner-ranking-correctness` | `e407448` |
+| Flutter score price versus quote | This repo, branch `agent-d-flutter-data-ux` | `f105f80` plus the `rvolStatus` parse committed with this handoff |
+| Mac checkout | `~/IdeaProjects/pktradingIBKR` on Purushotham's MacBook Air, worker `07de9b78-b2de-5ed5-9c85-7d1215014b9f` | Pull this branch from GitHub before an iPhone simulator run |
 
----
+The scanner git at `ws2_regime_v3` does not share history with this GitHub repo. Do not merge `scanner-ranking-correctness` into `main` as a normal branch merge.
 
-## Current Scanner Behavior
-
-### Backend (1s — `NanoScannerScheduler`)
-```
-For each symbol in scan set:
-  1. NanoAnomalyDetector.detect()
-  2. MicroPersistenceValidator.validate()
-  3. StructuralRegimeValidator.validate() (if anomaly)
-  4. AutonomousExecutionScorer.score()
-  5. ConvictionCalibrationEngine.calibrateCohort()
-  6. Sort by conviction + velocity×1.5
-  7. Cache top 40 in feed
-```
-
-### Frontend (1.5s poll — `RealTimeExecutionService`)
-```
-GET /api/execution/feed
-  → visibleEnrichedFeed() with calibration + action + lifecycle
-  → enriched$ BehaviorSubject
-  → live-execution-feed, top-autonomous-opportunity-card
-```
-
-### Secondary scanner (30s — `AutonomousRegimeScannerService`)
-```
-GET /api/scanner-snapshot (via intelligence offload)
-  → buildScannerCard() per symbol
-  → applyConvictionScores() with calibration
-  → bucketBySection()
-  → used for live-opportunity-card rows, autonomousCards map
-```
-
-### Ranking formula (both paths after Phase 169)
-- Cohort percentile spread: bands 98→65
-- Priority: `scannerPriority = conviction + urgency×0.35 + velocity×1.5`
+`F:\pktradingIBKR` stays on `phase-181-paper-execution-research`. Do not switch it.
 
 ---
 
-## Pending Migrations
+## Scanner behavior now
 
-| Item | From | To | Status |
-|------|------|-----|--------|
-| Live opportunity rows | 30s scanner | Nano feed enriched | Pending |
-| Review filters | Legacy keys (storage) | Autonomous keys | Done (168) — `migrateLegacyWorkflowFilters` |
-| Sidebar regime sections | Static buckets | Live feed | Done (167) |
-| Top card data source | Scanner snapshot | Nano feed #1 | Done (169) |
-| Chart live markers | Legacy signal types | Autonomous regime markers | Partial |
-| Strategy thresholds | In-memory PATCH | JSON persistence | Pending |
+Dominance formula, unchanged:
 
----
+`conviction + max(0, velocity)*2 + expansion/4 + persistence/5 + rvolBoost`
 
-## How to Run (Current)
+Boost is 12 when RVOL is at least 2.5, 6 when at least 1.5, and 0 otherwise. Null RVOL adds no bonus. A measured 0 stays 0.
 
-```bash
-# Backend
-mvn spring-boot:run
+Sort is higher dominance, then higher conviction, then symbol A–Z.
 
-# Frontend (local)
-cd frontend && npm start
+Same-time RVOL uses the cumulative volume of completed 5-minute slots versus the same cumulative on earlier NYSE sessions. Missing data stays null. Statuses include OK, NO_SESSION, MISSING_INTERVALS, and INSUFFICIENT_HISTORY.
 
-# Frontend (ngrok — auto-detects dev/ngrok/.ngrok-urls.env)
-cd frontend && npm start   # uses ngrok config if .ngrok-urls.env exists
+Price: `LIVE_TICK` only for a fresh tick. `LAST_COMPLETED_BAR` is never labeled live. Official close remains the bar that opens five minutes before the calendar close.
 
-# ngrok tunnels
-cd dev/ngrok && ./scripts/start-all-background.sh
-
-# Spring with ngrok CORS (optional if using proxy)
-export $(grep -v '^#' dev/ngrok/.ngrok-urls.env | xargs)
-SPRING_PROFILES_ACTIVE=ngrok mvn spring-boot:run
-```
-
-**Current ngrok URLs** (change on restart — check `.ngrok-urls.env`):
-- Frontend: see `NGROK_FRONTEND_URL`
-- Backend: see `NGROK_BACKEND_URL`
-- Basic auth: `dev/ngrok/.env`
+Ranked JSON adds `rankingAlgorithmId` and `contractVersion`. Clients that ignore unknown fields stay compatible.
 
 ---
 
-## Key Files to Read First in a New Session
+## Live check, 12:13 PM America/Toronto
 
-| Priority | File | Why |
-|----------|------|-----|
-| 1 | `docs/PROJECT_MEMORY.md` | Full architecture |
-| 2 | `docs/phases/PHASE_169_*.md` | Latest phase |
-| 3 | `RealTimeExecutionEngine.java` | Live scanner backend |
-| 4 | `real-time-execution.service.ts` | Feed client |
-| 5 | `opportunity-enrichment.engine.ts` | Calibration + action bridge |
-| 6 | `trading-sidebar.component.ts` | Sidebar wiring |
-| 7 | `dashboard.component.ts` | Main shell integration |
+Market closed. Tier-1 cards were `LAST_COMPLETED_BAR`, freshness `STALE`, price time `2026-12-04T15:55:00-05:00`. Score price and quote price matched. Quotes were stale. ELF, ORCL, and NOW had a missing RVOL label on the 40-name snapshot and were not in the top cards.
 
 ---
 
-## Phase History Quick Reference (150–169)
+## Flutter
 
-150 Replay viewport · 158 Discovery · 160 Autonomous execution · 161 Robustness · 162 Live regime · 163 Triggers · 164 Backend offload · 165 Scanner UX · 166 Execution shell · 167 Realtime engine · 168 Review migration · 169 Conviction UX
-
-Full docs: `docs/phases/`
+Windows cannot build the iPhone simulator. Tests under `pk-live-trader-mobile/test` have not been run. `rvolStatus` is parsed and preserved. Provenance still decides missing RVOL from `rvolLabel` first, then numeric `rvol`. It does not read `rvolStatus`. A measured 0.0 with no label is treated as missing.
 
 ---
 
-## Cursor Instructions
+## Explicitly not in production
 
-When starting a fresh chat:
-1. Read `docs/PROJECT_MEMORY.md` and this file
-2. Check `docs/phases/PHASE_*` for the target phase
-3. Run builds: `mvn compile` + `cd frontend && npm run build`
-4. Backend changes require Spring Boot restart
-5. Do not commit `.env`, `application-local.properties`, or ngrok secrets
+Option C and its migration. Historical recovery. Profitability, discrimination, corrected-input replay, and tie-economics. Ranking weight changes. Unverified Flutter. Automatic execution.
 
-When user says **"prepare session handoff"**:
-- Update this file with latest phase, bugs, priorities, scanner behavior, and pending migrations
-- Update `PROJECT_MEMORY.md` §9 (known problems) and §11 (TODOs) if changed
+Tie economics, research only: ties showed no demonstrated material impact. Do not retune weights from that file.
+
+---
+
+## Next
+
+1. Push this branch and pull it on the MacBook Air.
+2. Run the Flutter tests and the app in an iPhone simulator. Point it at the Windows backend on port 8180. Do not start a second backend with execution enabled.
+3. Leave execution manual and IBKR disconnected.
+
+---
+
+## Cursor instructions
+
+When starting a fresh chat, read this file before `PROJECT_MEMORY.md`.
+
+When the user says **"prepare session handoff"**, or at the nightly 9:00 PM or 9:30 PM America/Toronto handoff, replace the production, commit, and next sections with what is actually running. Do not copy passwords into this file.

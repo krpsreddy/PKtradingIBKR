@@ -12,6 +12,8 @@ class OpportunityFacts {
     this.hasRvolLabel = false,
     this.rvol,
     this.hasRvol = false,
+    this.rvolStatus,
+    this.hasRvolStatus = false,
     this.vwap,
     this.hasVwap = false,
     this.explicitPrice,
@@ -52,6 +54,8 @@ class OpportunityFacts {
   final bool hasRvolLabel;
   final double? rvol;
   final bool hasRvol;
+  final String? rvolStatus;
+  final bool hasRvolStatus;
   final double? vwap;
   final bool hasVwap;
   final double? explicitPrice;
@@ -111,6 +115,8 @@ class OpportunityFacts {
       hasRvolLabel: j.containsKey('rvolLabel'),
       rvol: j.containsKey('rvol') ? (j['rvol'] as num?)?.toDouble() : null,
       hasRvol: j.containsKey('rvol'),
+      rvolStatus: _str(j['rvolStatus']),
+      hasRvolStatus: j.containsKey('rvolStatus'),
       vwap: vwap.value,
       hasVwap: vwap.present,
       explicitPrice: price.value,
@@ -159,6 +165,8 @@ class OpportunityFacts {
       hasRvolLabel: incoming.hasRvolLabel || hasRvolLabel,
       rvol: incoming.hasRvol ? incoming.rvol : rvol,
       hasRvol: incoming.hasRvol || hasRvol,
+      rvolStatus: incoming.hasRvolStatus ? incoming.rvolStatus : rvolStatus,
+      hasRvolStatus: incoming.hasRvolStatus || hasRvolStatus,
       vwap: incoming.hasVwap ? incoming.vwap : vwap,
       hasVwap: incoming.hasVwap || hasVwap,
       explicitPrice: incoming.hasExplicitPrice ? incoming.explicitPrice : explicitPrice,
@@ -201,6 +209,8 @@ class OpportunityFacts {
       hasRvolLabel: hasRvolLabel,
       rvol: rvol,
       hasRvol: hasRvol,
+      rvolStatus: rvolStatus,
+      hasRvolStatus: hasRvolStatus,
       vwap: vwap,
       hasVwap: hasVwap,
       explicitPrice: explicitPrice,
