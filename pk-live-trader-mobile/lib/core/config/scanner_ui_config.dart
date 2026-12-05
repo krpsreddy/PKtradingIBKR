@@ -15,6 +15,9 @@ class ScannerUiConfig {
   static const String prefBaseUrl = 'pk_scanner_v2_base_url';
   static const String prefPin = 'pk_scanner_v2_pin';
   static const String prefSessionCookie = 'pk_scanner_v2_session_cookie';
+  /// Morning Qualified rows kept on the phone so READY can be checked
+  /// after an intraday run replaces /api/status. Display only.
+  static const String prefMorningQualified = 'pk_scanner_v2_morning_qualified';
 
   static const String cookieName = 'web_ui_session';
 

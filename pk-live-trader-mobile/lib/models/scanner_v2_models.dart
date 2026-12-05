@@ -1,3 +1,7 @@
+import 'dart:convert';
+
+import 'quote.dart';
+
 /// Models for the Scanner v2 web UI API. Values are copied from the JSON;
 /// missing fields stay absent and are never invented.
 class ScannerV2StatusResponse {
@@ -336,6 +340,20 @@ class ScannerLatest {
       ),
     );
   }
+
+  ScannerLatest copyWith({
+    Map<String, dynamic>? meta,
+    ScannerCounts? counts,
+  }) {
+    return ScannerLatest(
+      exists: exists,
+      available: available,
+      banner: banner,
+      reason: reason,
+      meta: meta ?? this.meta,
+      counts: counts ?? this.counts,
+    );
+  }
 }
 
 class ScannerCounts {
@@ -363,6 +381,17 @@ class ScannerCounts {
       waitForPullback: _int(json['wait_for_pullback']),
       breakoutExtended: _int(json['breakout_extended']),
       watchlistNames: _int(json['watchlist_names']),
+    );
+  }
+
+  ScannerCounts copyWith({int? qualified}) {
+    return ScannerCounts(
+      qualified: qualified ?? this.qualified,
+      watch: watch,
+      demotedFiltered: demotedFiltered,
+      waitForPullback: waitForPullback,
+      breakoutExtended: breakoutExtended,
+      watchlistNames: watchlistNames,
     );
   }
 }
@@ -410,6 +439,12 @@ class ScannerV2Row {
   dynamic get target => field('t1');
   String? get section => _str(raw['section']);
   bool get inWatchlist => raw['in_watchlist'] == true;
+
+  /// Hand-kept deal-capped / cash-takeover flag from the scanner (`deal_capped`).
+  /// Missing means false. The web UI may also send the note as
+  /// `deal_capped_note`.
+  bool get dealCapped => raw['deal_capped'] == true;
+  String? get dealNote => _str(raw['deal_note']) ?? _str(raw['deal_capped_note']);
   String? get company => _str(raw['company']);
 
   /// Present only when the Grok news check is on and this symbol was joined.
@@ -682,6 +717,8 @@ bool scannerStopAndTargetOk(ScannerV2Row row) {
 /// PRICE NOT LIVE. Missing fields or a bearish/unknown regime return null.
 ScannerBuyBadge? scannerBuyBadge(ScannerV2Row row, {String? regime}) {
   if ((row.section ?? '') != 'QUALIFIED') return null;
+  // Deal-capped / takeover names have capped upside: never READY or WAIT.
+  if (row.dealCapped) return null;
   if (regime == null || regime.trim().isEmpty) return null;
   if (scannerRegimeIsBearish(regime)) return null;
   if (row.field('chasing') != false) return null;
@@ -694,8 +731,288 @@ ScannerBuyBadge? scannerBuyBadge(ScannerV2Row row, {String? regime}) {
   if (!scannerPriceIsLiveRegularSession(row)) {
     return ScannerBuyBadge.priceNotLive;
   }
+  // A live price at or under the stop has broken the plan: never READY.
+  // A missing stop fails closed.
+  final stop = scannerScoreValue(row.stop);
+  if (stop == null || price <= stop) return null;
   if (price <= entry) return ScannerBuyBadge.readyToBuy;
   return ScannerBuyBadge.waitForEntry;
+}
+
+/// Regular session from the scanner UI's live clock (/api/status `market`).
+/// Uses `market.phase`; falls back to `intraday_will_be_used` only when the
+/// phase is missing. Missing data is not regular (fail closed). The latest
+/// run's `meta.intraday` is ignored on purpose: it stays true after the close.
+bool scannerRegularSession(ScannerMarketInfo market) {
+  final phase = market.phase?.trim().toLowerCase();
+  if (phase != null && phase.isNotEmpty) return phase == 'regular';
+  return market.intradayWillBeUsed == true;
+}
+
+bool scannerLatestIsIntraday(Map<String, dynamic> meta) =>
+    meta['intraday'] == true;
+
+final RegExp _etStamp =
+    RegExp(r'^\s*(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?');
+
+/// `YYYY-MM-DD` from an ET stamp such as "2026-12-03 15:57:00 ET".
+/// Null when the text does not start with a date.
+String? scannerEtDate(String? stamp) {
+  if (stamp == null) return null;
+  final m = _etStamp.firstMatch(stamp);
+  if (m == null) return null;
+  return '${m.group(1)}-${m.group(2)}-${m.group(3)}';
+}
+
+/// Minutes after midnight ET from the same kind of stamp; null without a time.
+int? scannerEtMinutes(String? stamp) {
+  if (stamp == null) return null;
+  final m = _etStamp.firstMatch(stamp);
+  if (m == null || m.group(4) == null || m.group(5) == null) return null;
+  final h = int.parse(m.group(4)!);
+  final min = int.parse(m.group(5)!);
+  if (h > 23 || min > 59) return null;
+  return h * 60 + min;
+}
+
+const int scannerRegularOpenMinutesEt = 9 * 60 + 30;
+const int scannerRegularCloseMinutesEt = 16 * 60;
+
+/// Regular session, re-checked against the clock since the status was read:
+/// [market] must say regular, its `now_et` must parse, and `now_et` plus
+/// [sinceFetch] must still be inside 09:30-16:00 ET. So a quote timer cannot
+/// keep marking prices LIVE past the close on an old status. Fail closed.
+bool scannerStillRegular(ScannerMarketInfo market, Duration sinceFetch) {
+  if (!scannerRegularSession(market)) return false;
+  if (sinceFetch.isNegative) return false;
+  final start = scannerEtMinutes(market.nowEt);
+  if (start == null) return false;
+  final nowMinutes = start + sinceFetch.inSeconds ~/ 60;
+  return nowMinutes >= scannerRegularOpenMinutesEt &&
+      nowMinutes < scannerRegularCloseMinutesEt;
+}
+
+/// Usable prices from /api/quotes for the READY overlay. A quote counts only
+/// when the backend reported `stale: false` and a positive, finite price.
+/// A quote without the stale flag counts as stale.
+Map<String, double> scannerFreshQuotePrices(QuoteBatch batch) {
+  final out = <String, double>{};
+  batch.forEach((symbol, quote) {
+    if (!quote.staleReported || quote.stale) return;
+    final price = quote.price;
+    if (!price.isFinite || price <= 0) return;
+    final key = symbol.trim().toUpperCase();
+    if (key.isEmpty) return;
+    out[key] = price;
+  });
+  return out;
+}
+
+/// Copy a Qualified row with a fresh regular-session price. A missing or
+/// non-positive price leaves the row unchanged, so the badge stays fail-closed.
+ScannerV2Row rowWithFreshLivePrice(
+  ScannerV2Row row, {
+  required double? price,
+}) {
+  if ((row.section ?? '') != 'QUALIFIED') return row;
+  if (price == null || price <= 0 || !price.isFinite) return row;
+  final raw = Map<String, dynamic>.from(row.raw);
+  raw['live'] = price;
+  raw['price_status'] = 'LIVE';
+  return ScannerV2Row(raw);
+}
+
+/// During the regular session, keep the morning Qualified rows and lay fresh
+/// prices on them. An intraday status has no Qualified rows, so those morning
+/// rows are inserted and the Qualified count follows them. Other sections stay
+/// on the latest run. No price is invented.
+ScannerV2StatusResponse applyMorningQualifiedOverlay(
+  ScannerV2StatusResponse status, {
+  required List<ScannerV2Row> morningQualified,
+  required bool regularSession,
+  required Map<String, double> livePrices,
+}) {
+  if (!regularSession || morningQualified.isEmpty) return status;
+  // The morning file may predate the deal_capped field. Keep any flag the
+  // server already put on the same symbol in the latest status rows.
+  final flagged = <String, ScannerV2Row>{
+    for (final row in status.rows)
+      if (row.dealCapped) row.symbol.trim().toUpperCase(): row,
+  };
+  final overlaid = [
+    for (final row in morningQualified)
+      rowWithFreshLivePrice(
+        _withDealFlag(row, flagged[row.symbol.trim().toUpperCase()]),
+        price: livePrices[row.symbol.trim().toUpperCase()],
+      ),
+  ];
+  if (!scannerLatestIsIntraday(status.latest.meta)) {
+    final bySymbol = {
+      for (final row in overlaid) row.symbol.trim().toUpperCase(): row,
+    };
+    return status.copyWith(
+      rows: [
+        for (final row in status.rows)
+          bySymbol[row.symbol.trim().toUpperCase()] ?? row,
+      ],
+    );
+  }
+  final rest = [
+    for (final row in status.rows)
+      if ((row.section ?? '') != 'QUALIFIED') row,
+  ];
+  return status.copyWith(
+    rows: [...overlaid, ...rest],
+    latest: status.latest.copyWith(
+      counts: status.latest.counts.copyWith(qualified: overlaid.length),
+    ),
+  );
+}
+
+ScannerV2Row _withDealFlag(ScannerV2Row row, ScannerV2Row? flagged) {
+  if (flagged == null || row.dealCapped) return row;
+  final raw = Map<String, dynamic>.from(row.raw);
+  raw['deal_capped'] = true;
+  final note = flagged.dealNote;
+  if (note != null) raw['deal_note'] = note;
+  return ScannerV2Row(raw);
+}
+
+/// Today's morning (non-intraday) run to read the Qualified plan from.
+/// Only runs dated [todayEt] (from `scan_time_et`), with a morning.json,
+/// `run_status` OK, `intraday` explicitly false and no "intraday" in the name.
+/// Prefers the latest run scanned before 09:30 ET; otherwise the latest
+/// non-intraday run of the day. Null when none qualifies.
+ScannerPastRun? selectMorningRun(List<ScannerPastRun> runs, String todayEt) {
+  final candidates = [
+    for (final run in runs)
+      if (run.runName.trim().isNotEmpty &&
+          !run.runName.toLowerCase().contains('intraday') &&
+          run.hasMorning &&
+          run.intraday == false &&
+          (run.runStatus ?? '').trim().toUpperCase() == 'OK' &&
+          scannerEtDate(run.scanTimeEt) == todayEt &&
+          scannerEtMinutes(run.scanTimeEt) != null)
+        run,
+  ];
+  if (candidates.isEmpty) return null;
+  int minutes(ScannerPastRun r) => scannerEtMinutes(r.scanTimeEt)!;
+  candidates.sort((a, b) => minutes(b).compareTo(minutes(a)));
+  for (final run in candidates) {
+    if (minutes(run) < scannerRegularOpenMinutesEt) return run;
+  }
+  return candidates.first;
+}
+
+/// Qualified rows from a run's morning.json (GET `/raw/run/RUN/morning.json`).
+/// The file must be a successful, non-intraday run dated [todayEt] (and named
+/// [expectedRun] when given). Rows come from `watchlist.qualified` and from
+/// `by_symbol` entries, and each must say `section` QUALIFIED. Anything else,
+/// or any parse error, returns an empty list (fail closed).
+List<ScannerV2Row> parseMorningRunQualifiedRows(
+  String body, {
+  required String todayEt,
+  String? expectedRun,
+}) {
+  try {
+    final trimmed = body.trim();
+    if (trimmed.isEmpty || trimmed[0] != '{') return const [];
+    final decoded = jsonDecode(trimmed);
+    if (decoded is! Map) return const [];
+    final map = Map<String, dynamic>.from(decoded);
+    if (map['intraday'] != false) return const [];
+    if (map['success'] == false) return const [];
+    if (scannerEtDate(_str(map['scan_time_et'])) != todayEt) return const [];
+    final runName = _str(map['run_name']);
+    if (expectedRun != null && runName != null && runName != expectedRun) {
+      return const [];
+    }
+    final out = <ScannerV2Row>[];
+    final seen = <String>{};
+    void add(dynamic raw, {String? symbolKey}) {
+      if (raw is! Map) return;
+      final row = Map<String, dynamic>.from(raw);
+      if (symbolKey != null) row.putIfAbsent('symbol', () => symbolKey);
+      if (_canonicalSection(_str(row['section'])) != 'QUALIFIED') return;
+      final symbol = (row['symbol'] ?? '').toString().trim().toUpperCase();
+      if (symbol.isEmpty || !seen.add(symbol)) return;
+      row['section'] = 'QUALIFIED';
+      out.add(ScannerV2Row(row));
+    }
+
+    final watchlist = map['watchlist'];
+    if (watchlist is Map) {
+      final qualified = watchlist['qualified'];
+      if (qualified is List) {
+        for (final item in qualified) {
+          add(item);
+        }
+      }
+    }
+    final bySymbol = map['by_symbol'];
+    if (bySymbol is Map) {
+      bySymbol.forEach((key, value) => add(value, symbolKey: key.toString()));
+    }
+    return out;
+  } catch (_) {
+    return const [];
+  }
+}
+
+/// JSON kept on the phone: the morning plan for one ET day and run.
+String encodeSavedMorningPlan(
+  List<ScannerV2Row> rows, {
+  required String dayEt,
+  required String? runName,
+}) {
+  return jsonEncode({
+    'day': dayEt,
+    'run': runName,
+    'rows': [for (final row in rows) row.raw],
+  });
+}
+
+/// Rows saved on the phone, only when saved for [todayEt] (and for
+/// [expectedRun] when given) and each row is QUALIFIED. Otherwise empty.
+List<ScannerV2Row> decodeSavedMorningPlan(
+  String? raw, {
+  required String todayEt,
+  String? expectedRun,
+}) {
+  if (raw == null || raw.isEmpty) return const [];
+  try {
+    final decoded = jsonDecode(raw);
+    if (decoded is! Map) return const [];
+    if (decoded['day'] != todayEt) return const [];
+    if (expectedRun != null && decoded['run'] != expectedRun) return const [];
+    final rows = decoded['rows'];
+    if (rows is! List) return const [];
+    final out = <ScannerV2Row>[];
+    for (final item in rows) {
+      if (item is! Map) continue;
+      final row = Map<String, dynamic>.from(item);
+      if (_canonicalSection(_str(row['section'])) != 'QUALIFIED') continue;
+      if ((row['symbol'] ?? '').toString().trim().isEmpty) continue;
+      out.add(ScannerV2Row(row));
+    }
+    return out;
+  } catch (_) {
+    return const [];
+  }
+}
+
+String? _canonicalSection(String? raw) {
+  if (raw == null) return null;
+  final s = raw.trim().toUpperCase().replaceAll('_', ' ');
+  return switch (s) {
+    'QUALIFIED' => 'QUALIFIED',
+    'WATCH' => 'WATCH',
+    'WAIT FOR PULLBACK' => 'WAIT FOR PULLBACK',
+    'BREAKOUT / EXTENDED' || 'BREAKOUT EXTENDED' => 'BREAKOUT / EXTENDED',
+    'DEMOTED / FILTERED' || 'DEMOTED' || 'DEMOTED FILTERED' =>
+      'DEMOTED / FILTERED',
+    _ => null,
+  };
 }
 
 /// Display helper matching the web UI: integers as-is, otherwise 2 decimals.

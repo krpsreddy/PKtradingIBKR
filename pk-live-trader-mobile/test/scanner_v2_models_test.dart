@@ -1,7 +1,10 @@
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:pk_live_trader_mobile/core/config/scanner_ui_config.dart';
+import 'package:pk_live_trader_mobile/models/quote.dart';
 import 'package:pk_live_trader_mobile/models/scanner_v2_models.dart';
 import 'package:pk_live_trader_mobile/services/api/scanner_v2_api.dart';
 
@@ -276,7 +279,7 @@ void main() {
       );
       expect(
         scannerBuyBadge(
-          row(live: 40, priceClose: 60, entry: 50),
+          row(live: 49, priceClose: 60, entry: 50),
           regime: regime,
         ),
         ScannerBuyBadge.readyToBuy,
@@ -415,7 +418,7 @@ void main() {
         row(symbol: 'WAIT_LO', score: 40, priceClose: 60, entry: 50),
         row(symbol: 'READY_LO', score: 50, priceClose: 49, entry: 50),
         row(symbol: 'WAIT_HI', score: 70, priceClose: 60, entry: 50),
-        row(symbol: 'READY_HI', score: 80, priceClose: 40, entry: 50),
+        row(symbol: 'READY_HI', score: 80, priceClose: 49.5, entry: 50),
         row(
           symbol: 'NOLIVE_HI',
           score: 85,
@@ -602,6 +605,462 @@ void main() {
           ScannerV2Api.mapDioException(err, 'Cannot reach scanner server');
       expect(mapped, isA<ScannerV2ApiException>());
       expect(mapped.toString(), 'Cannot reach scanner server');
+    });
+  });
+
+  group('morning Qualified live overlay', () {
+    ScannerV2Row qualified({
+      String symbol = 'WMT',
+      dynamic priceClose = 120,
+      dynamic entry = 126,
+      String priceStatus = 'PREVIOUS CLOSE',
+    }) {
+      return ScannerV2Row({
+        'symbol': symbol,
+        'section': 'QUALIFIED',
+        'score': 61,
+        'price_close': priceClose,
+        'entry': entry,
+        'stop': 122,
+        't1': 140,
+        'rr1': 3,
+        'price_status': priceStatus,
+        'chasing': false,
+        'crosses_hold': false,
+        'earnings_status': 'KNOWN',
+      });
+    }
+
+    ScannerV2StatusResponse status({
+      required bool intraday,
+      required List<ScannerV2Row> rows,
+      int qualifiedCount = 0,
+    }) {
+      return ScannerV2StatusResponse(
+        runner: const ScannerRunnerStatus(
+          state: 'completed',
+          statusLabel: 'Completed',
+        ),
+        market: ScannerMarketInfo(
+          phase: 'regular',
+          intradayWillBeUsed: true,
+        ),
+        latest: ScannerLatest(
+          exists: true,
+          available: true,
+          meta: {
+            'regime': 'sideways',
+            'intraday': intraday,
+          },
+          counts: ScannerCounts(qualified: qualifiedCount),
+        ),
+        rows: rows,
+        pastRuns: const [],
+        scorePartLabels: const {},
+      );
+    }
+
+    test('a fresh quote at or under entry makes the morning plan READY', () {
+      final overlaid = rowWithFreshLivePrice(
+        qualified(),
+        price: 125,
+      );
+      expect(
+        scannerBuyBadge(overlaid, regime: 'sideways'),
+        ScannerBuyBadge.readyToBuy,
+      );
+    });
+
+    test('a fresh quote above entry is WAIT, and a missing quote stays not live',
+        () {
+      expect(
+        scannerBuyBadge(
+          rowWithFreshLivePrice(qualified(), price: 130),
+          regime: 'sideways',
+        ),
+        ScannerBuyBadge.waitForEntry,
+      );
+      expect(
+        scannerBuyBadge(
+          rowWithFreshLivePrice(qualified(), price: null),
+          regime: 'sideways',
+        ),
+        ScannerBuyBadge.priceNotLive,
+      );
+      expect(
+        scannerBuyBadge(
+          rowWithFreshLivePrice(qualified(), price: 0),
+          regime: 'sideways',
+        ),
+        ScannerBuyBadge.priceNotLive,
+      );
+    });
+
+    test('intraday status keeps the morning Qualified rows and the other sections',
+        () {
+      final shown = applyMorningQualifiedOverlay(
+        status(
+          intraday: true,
+          qualifiedCount: 0,
+          rows: const [
+            ScannerV2Row({'symbol': 'MSFT', 'section': 'WATCH', 'score': 57}),
+          ],
+        ),
+        morningQualified: [qualified()],
+        regularSession: true,
+        livePrices: const {'WMT': 125},
+      );
+      expect(shown.latest.counts.qualified, 1);
+      expect(shown.rows.map((r) => r.symbol).toList(), ['WMT', 'MSFT']);
+      expect(
+        scannerBuyBadge(shown.rows.first, regime: 'sideways'),
+        ScannerBuyBadge.readyToBuy,
+      );
+    });
+
+    test('outside the regular session the overlay does not mark a quote LIVE',
+        () {
+      final closed = ScannerV2StatusResponse(
+        runner: const ScannerRunnerStatus(
+          state: 'completed',
+          statusLabel: 'Completed',
+        ),
+        market: const ScannerMarketInfo(phase: 'closed'),
+        latest: const ScannerLatest(
+          exists: true,
+          available: true,
+          meta: {'regime': 'sideways'},
+          counts: ScannerCounts(qualified: 1),
+        ),
+        rows: [qualified()],
+        pastRuns: const [],
+        scorePartLabels: const {},
+      );
+      expect(
+        scannerRegularSession(closed.market),
+        isFalse,
+      );
+      final shown = applyMorningQualifiedOverlay(
+        closed,
+        morningQualified: [qualified()],
+        regularSession: false,
+        livePrices: const {'WMT': 125},
+      );
+      expect(shown.rows.single.field('price_status'), 'PREVIOUS CLOSE');
+    });
+
+    test('regular hours come from market.phase only, not meta.intraday', () {
+      expect(
+        scannerRegularSession(const ScannerMarketInfo(phase: 'regular')),
+        isTrue,
+      );
+      for (final phase in [
+        'premarket',
+        'after_close',
+        'non_trading_day',
+        'closed',
+      ]) {
+        expect(
+          scannerRegularSession(
+            ScannerMarketInfo(phase: phase, intradayWillBeUsed: true),
+          ),
+          isFalse,
+          reason: phase,
+        );
+      }
+      // Phase missing: fall back to intraday_will_be_used; nothing = closed.
+      expect(
+        scannerRegularSession(const ScannerMarketInfo(intradayWillBeUsed: true)),
+        isTrue,
+      );
+      expect(
+        scannerRegularSession(
+          const ScannerMarketInfo(intradayWillBeUsed: false),
+        ),
+        isFalse,
+      );
+      expect(scannerRegularSession(const ScannerMarketInfo()), isFalse);
+    });
+
+    test('the quote timer stops at 16:00 ET and needs a readable clock', () {
+      const market = ScannerMarketInfo(
+        phase: 'regular',
+        nowEt: '2026-12-03 15:57:00 ET',
+      );
+      expect(scannerStillRegular(market, Duration.zero), isTrue);
+      expect(scannerStillRegular(market, const Duration(minutes: 2)), isTrue);
+      expect(scannerStillRegular(market, const Duration(minutes: 3)), isFalse);
+      expect(
+        scannerStillRegular(
+          const ScannerMarketInfo(phase: 'regular'),
+          Duration.zero,
+        ),
+        isFalse,
+      );
+      expect(
+        scannerStillRegular(
+          const ScannerMarketInfo(
+            phase: 'after_close',
+            nowEt: '2026-12-03 12:00:00 ET',
+          ),
+          Duration.zero,
+        ),
+        isFalse,
+      );
+      expect(scannerEtDate('2026-12-03 15:57:00 ET'), '2026-12-03');
+      expect(scannerEtMinutes('2026-12-03 07:54 ET'), 7 * 60 + 54);
+      expect(scannerEtDate('n/a'), isNull);
+    });
+
+    test('a quote without the stale flag, or stale, is not a live price', () {
+      final batch = {
+        'WMT': SymbolQuote.fromJson({'price': 125.0, 'stale': false}),
+        'MSFT': SymbolQuote.fromJson({'price': 400.0}),
+        'NVDA': SymbolQuote.fromJson({'price': 180.0, 'stale': true}),
+        'AMD': SymbolQuote.fromJson({'price': 0, 'stale': false}),
+      };
+      expect(batch['MSFT']!.staleReported, isFalse);
+      expect(batch['WMT']!.staleReported, isTrue);
+      expect(scannerFreshQuotePrices(batch), {'WMT': 125.0});
+    });
+
+    test('a live price at or under the stop is never READY', () {
+      // qualified(): entry 126, stop 122.
+      expect(
+        scannerBuyBadge(
+          rowWithFreshLivePrice(qualified(), price: 122),
+          regime: 'sideways',
+        ),
+        isNull,
+      );
+      expect(
+        scannerBuyBadge(
+          rowWithFreshLivePrice(qualified(), price: 118),
+          regime: 'sideways',
+        ),
+        isNull,
+      );
+      expect(
+        scannerBuyBadge(
+          rowWithFreshLivePrice(qualified(), price: 122.5),
+          regime: 'sideways',
+        ),
+        ScannerBuyBadge.readyToBuy,
+      );
+      final noStop = Map<String, dynamic>.from(qualified().raw)..remove('stop');
+      expect(
+        scannerBuyBadge(
+          rowWithFreshLivePrice(ScannerV2Row(noStop), price: 125),
+          regime: 'sideways',
+        ),
+        isNull,
+      );
+    });
+
+    test('morning run: today pre-open preferred; old and intraday runs rejected',
+        () {
+      ScannerPastRun run(
+        String name,
+        String scan, {
+        bool? intraday = false,
+        bool hasMorning = true,
+        String status = 'OK',
+      }) =>
+          ScannerPastRun(
+            runName: name,
+            scanTimeEt: scan,
+            runStatus: status,
+            hasMorning: hasMorning,
+            intraday: intraday,
+          );
+      final runs = [
+        run('20261203_1557_intraday', '2026-12-03 15:57 ET', intraday: true),
+        run('20261203_1130', '2026-12-03 11:30 ET'),
+        run('20261203_0754', '2026-12-03 07:54 ET'),
+        run('20261203_0746', '2026-12-03 07:46 ET'),
+        run('20261202_0753', '2026-12-02 07:53 ET'),
+      ];
+      expect(selectMorningRun(runs, '2026-12-03')!.runName, '20261203_0754');
+      // No pre-open run today: latest non-intraday run of the day.
+      expect(
+        selectMorningRun(runs.sublist(0, 2), '2026-12-03')!.runName,
+        '20261203_1130',
+      );
+      expect(selectMorningRun([runs.last], '2026-12-03'), isNull);
+      expect(selectMorningRun([runs.first], '2026-12-03'), isNull);
+      expect(
+        selectMorningRun(
+          [run('20261203_0754', '2026-12-03 07:54 ET', intraday: null)],
+          '2026-12-03',
+        ),
+        isNull,
+      );
+      expect(
+        selectMorningRun(
+          [run('20261203_0754', '2026-12-03 07:54 ET', hasMorning: false)],
+          '2026-12-03',
+        ),
+        isNull,
+      );
+      expect(
+        selectMorningRun(
+          [run('20261203_0754', '2026-12-03 07:54 ET', status: 'FAILED')],
+          '2026-12-03',
+        ),
+        isNull,
+      );
+    });
+
+    test('morning.json rows: by_symbol QUALIFIED plus watchlist.qualified only',
+        () {
+      String body({
+        String scan = '2026-12-03 07:54 ET',
+        Object? intraday = false,
+      }) =>
+          jsonEncode({
+            'run_name': '20261203_0754',
+            'scan_time_et': scan,
+            'intraday': intraday,
+            'success': true,
+            'watchlist': {
+              'qualified': [
+                {'symbol': 'WMT', 'section': 'QUALIFIED', 'entry': 126},
+              ],
+            },
+            'full_market': {'top5': []},
+            'by_symbol': {
+              'WMT': {'symbol': 'WMT', 'section': 'QUALIFIED', 'entry': 126},
+              'FISV': {'section': 'QUALIFIED', 'entry': 60},
+              'MSFT': {'symbol': 'MSFT', 'section': 'WATCH', 'status': 'QUALIFIED'},
+            },
+          });
+      final rows = parseMorningRunQualifiedRows(
+        body(),
+        todayEt: '2026-12-03',
+        expectedRun: '20261203_0754',
+      );
+      expect(rows.map((r) => r.symbol).toList(), ['WMT', 'FISV']);
+      expect(rows.every((r) => r.section == 'QUALIFIED'), isTrue);
+      expect(
+        parseMorningRunQualifiedRows(
+          body(scan: '2026-12-02 07:53 ET'),
+          todayEt: '2026-12-03',
+        ),
+        isEmpty,
+      );
+      expect(
+        parseMorningRunQualifiedRows(body(intraday: true), todayEt: '2026-12-03'),
+        isEmpty,
+      );
+      expect(
+        parseMorningRunQualifiedRows(body(intraday: null), todayEt: '2026-12-03'),
+        isEmpty,
+      );
+      expect(
+        parseMorningRunQualifiedRows(
+          body(),
+          todayEt: '2026-12-03',
+          expectedRun: '20261203_1130',
+        ),
+        isEmpty,
+      );
+      expect(
+        parseMorningRunQualifiedRows('# morning report', todayEt: '2026-12-03'),
+        isEmpty,
+      );
+      expect(
+        parseMorningRunQualifiedRows('{"watchlist": ', todayEt: '2026-12-03'),
+        isEmpty,
+      );
+    });
+
+    test('a saved morning plan is used only for the same ET day and run', () {
+      final saved = encodeSavedMorningPlan(
+        [qualified()],
+        dayEt: '2026-12-02',
+        runName: '20261202_0753',
+      );
+      expect(decodeSavedMorningPlan(saved, todayEt: '2026-12-03'), isEmpty);
+      expect(
+        decodeSavedMorningPlan(
+          saved,
+          todayEt: '2026-12-02',
+          expectedRun: '20261203_0754',
+        ),
+        isEmpty,
+      );
+      expect(
+        decodeSavedMorningPlan(
+          saved,
+          todayEt: '2026-12-02',
+          expectedRun: '20261202_0753',
+        ).single.symbol,
+        'WMT',
+      );
+      expect(decodeSavedMorningPlan('not json', todayEt: '2026-12-02'), isEmpty);
+    });
+
+    test('a deal_capped row never gets a buy badge; a missing flag is false', () {
+      final base = rowWithFreshLivePrice(qualified(), price: 125);
+      expect(base.dealCapped, isFalse);
+      expect(
+        scannerBuyBadge(base, regime: 'sideways'),
+        ScannerBuyBadge.readyToBuy,
+      );
+      for (final price in [125.0, 130.0]) {
+        final raw = Map<String, dynamic>.from(
+          rowWithFreshLivePrice(qualified(), price: price).raw,
+        )
+          ..['deal_capped'] = true
+          ..['deal_note'] = 'cash takeover, upside capped; hand-kept';
+        final capped = ScannerV2Row(raw);
+        expect(capped.dealCapped, isTrue);
+        expect(capped.dealNote, 'cash takeover, upside capped; hand-kept');
+        expect(scannerBuyBadge(capped, regime: 'sideways'), isNull);
+      }
+      // Explicit false, null and odd values: only a boolean true blocks.
+      for (final v in [false, null]) {
+        final raw = Map<String, dynamic>.from(base.raw)..['deal_capped'] = v;
+        expect(ScannerV2Row(raw).dealCapped, isFalse);
+      }
+      // The web UI's own note key is read too.
+      final web = ScannerV2Row({
+        ...base.raw,
+        'deal_capped': true,
+        'deal_capped_note': 'deal-capped (hand-kept list)',
+      });
+      expect(web.dealNote, 'deal-capped (hand-kept list)');
+    });
+
+    test('the morning plan keeps a deal_capped flag seen on the status row', () {
+      const flaggedWatch = ScannerV2Row({
+        'symbol': 'WMT',
+        'section': 'WATCH',
+        'score': 57,
+        'deal_capped': true,
+        'deal_capped_note': 'deal-capped (hand-kept list)',
+      });
+      final shown = applyMorningQualifiedOverlay(
+        status(intraday: true, rows: [flaggedWatch]),
+        morningQualified: [qualified()],
+        regularSession: true,
+        livePrices: const {'WMT': 125},
+      );
+      final wmt = shown.rows.firstWhere((r) => r.section == 'QUALIFIED');
+      expect(wmt.dealCapped, isTrue);
+      expect(scannerBuyBadge(wmt, regime: 'sideways'), isNull);
+      // Another symbol is untouched.
+      final other = applyMorningQualifiedOverlay(
+        status(intraday: true, rows: [flaggedWatch]),
+        morningQualified: [qualified(symbol: 'MSFT')],
+        regularSession: true,
+        livePrices: const {'MSFT': 125},
+      );
+      expect(other.rows.first.dealCapped, isFalse);
+      expect(
+        scannerBuyBadge(other.rows.first, regime: 'sideways'),
+        ScannerBuyBadge.readyToBuy,
+      );
     });
   });
 }

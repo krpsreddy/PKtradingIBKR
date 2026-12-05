@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 
 import '../../core/config/scanner_ui_config.dart';
@@ -31,6 +33,11 @@ abstract class ScannerV2Client {
   Future<ScannerV2StatusResponse> status();
   Future<void> startScan();
   Future<ScannerUiApiSettings> setGrokNewsCheck(bool enabled);
+
+  /// Body of GET `/raw/run/RUN/morning.json` (PIN-protected). Null when
+  /// it is missing or the run name is not a plain folder name.
+  /// Auth failures still throw [ScannerV2AuthException].
+  Future<String?> morningRunJson(String runName);
 }
 
 typedef ScannerV2ClientFactory = ScannerV2Client Function({
@@ -212,6 +219,32 @@ class ScannerV2Api implements ScannerV2Client {
             _errorMessage(e.response?.data, 'A scan is already running'));
       }
       throw _wrap(e, 'Could not start the scan');
+    }
+  }
+
+  @override
+  Future<String?> morningRunJson(String runName) async {
+    final name = runName.trim();
+    if (!RegExp(r'^[A-Za-z0-9_-]+$').hasMatch(name)) return null;
+    try {
+      final res = await _dio.get<dynamic>(
+        '/raw/run/$name/morning.json',
+        options: Options(
+          responseType: ResponseType.plain,
+          validateStatus: (s) => s != null && s < 500,
+        ),
+      );
+      if (res.statusCode == 401) throw ScannerV2AuthException();
+      if (res.statusCode != 200 || res.data == null) return null;
+      final data = res.data;
+      if (data is String) return data;
+      if (data is Map || data is List) return jsonEncode(data);
+      return data.toString();
+    } on ScannerV2AuthException {
+      rethrow;
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 401) throw ScannerV2AuthException();
+      return null;
     }
   }
 

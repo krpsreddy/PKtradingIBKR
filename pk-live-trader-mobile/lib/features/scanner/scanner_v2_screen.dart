@@ -9,8 +9,9 @@ import '../../core/theme/pk_theme.dart';
 import '../../models/scanner_v2_models.dart';
 import 'scanner_v2_controller.dart';
 
-/// Stock Scanner (Python Scanner v2) — displays the laptop web UI API only.
-/// Research / decision support. Does not place orders or talk to IBKR.
+/// Stock Scanner (Python Scanner v2). Research / decision support.
+/// Does not place orders. During the regular session it reads existing
+/// /api/quotes so the morning Qualified plan can show READY or WAIT.
 class ScannerV2Screen extends ConsumerStatefulWidget {
   const ScannerV2Screen({super.key});
 
@@ -168,10 +169,11 @@ class _ScannerV2ScreenState extends ConsumerState<ScannerV2Screen> {
 
   String _marketNote(ScannerV2ViewState view) {
     final market = view.status?.market;
-    if (market?.intradayWillBeUsed == true) {
-      return 'Regular session: the next scan will use --intraday (provisional; nothing can qualify).';
-    }
-    return 'Next scan: routine command (scan.py --top 15), no --intraday. Session: ${market?.phase ?? 'n/a'}.';
+    final base = market?.intradayWillBeUsed == true
+        ? 'Regular session: the next scan will use --intraday (provisional; nothing can qualify).'
+        : 'Next scan: routine command (scan.py --top 15), no --intraday. Session: ${market?.phase ?? 'n/a'}.';
+    if (!view.usingMorningQualified) return base;
+    return '$base Qualified names are the morning plan. Live quotes are checked against it.';
   }
 
   String? _extraCounts(ScannerCounts? c) {
