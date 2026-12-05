@@ -1,3 +1,5 @@
+import 'opportunity_facts.dart';
+
 class RankedOpportunity {
   const RankedOpportunity({
     required this.symbol,
@@ -18,6 +20,7 @@ class RankedOpportunity {
     required this.emergingFast,
     required this.degrading,
     required this.updatedAt,
+    this.facts = OpportunityFacts.empty,
   });
 
   final String symbol;
@@ -38,6 +41,7 @@ class RankedOpportunity {
   final bool emergingFast;
   final bool degrading;
   final int updatedAt;
+  final OpportunityFacts facts;
 
   factory RankedOpportunity.fromJson(Map<String, dynamic> j) {
     final why = j['whyNow'];
@@ -60,6 +64,7 @@ class RankedOpportunity {
       emergingFast: j['emergingFast'] as bool? ?? false,
       degrading: j['degrading'] as bool? ?? false,
       updatedAt: (j['updatedAt'] as num?)?.toInt() ?? 0,
+      facts: OpportunityFacts.fromJson(j),
     );
   }
 }

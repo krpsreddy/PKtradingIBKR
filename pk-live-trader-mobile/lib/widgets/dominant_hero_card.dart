@@ -3,10 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/theme/pk_theme.dart';
 import '../core/util/formatters.dart';
+import '../core/util/row_provenance.dart';
 import '../models/quote.dart';
 import '../models/ranked_opportunity.dart';
 import '../services/polling/live_trader_repository.dart';
 import 'persistence_bar.dart';
+import 'provenance_block.dart';
 
 class DominantHeroCard extends ConsumerWidget {
   const DominantHeroCard({super.key, this.opp});
@@ -30,10 +32,12 @@ class DominantHeroCard extends ConsumerWidget {
       );
     }
 
-    final quote = ref.watch(symbolQuoteProvider(opp!.symbol));
+    final term = ref.watch(liveTerminalProvider);
+    final quote = term.quotes[opp!.symbol.toUpperCase()];
+    final provenance = provenanceForOpportunity(opp: opp!, scanner: term.scanner, quote: quote);
     final tone = PkTheme.toneColor(opp!.tone);
     final lifecycle = PkTheme.lifecycleColor(opp!.maturityState);
-    final why = opp!.whyNow.take(2).join(' · ');
+    final why = opp!.whyNow.where((line) => !_isCode(line)).take(2).join(' · ');
 
     return Card(
       child: Container(
@@ -58,7 +62,7 @@ class DominantHeroCard extends ConsumerWidget {
                 ),
                 if (opp!.emergingFast)
                   const _Badge('EMERGING', PkTheme.yellow),
-                if (opp!.dominanceScore >= 72)
+                if (provenance.scoreReliable && opp!.dominanceScore >= 72)
                   const _Badge('DOMINANT', PkTheme.green),
               ],
             ),
@@ -66,24 +70,34 @@ class DominantHeroCard extends ConsumerWidget {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(opp!.symbol, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800)),
-                const Spacer(),
-                _PriceBlock(quote: quote),
+                Expanded(
+                  child: Text(opp!.symbol, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800)),
+                ),
+                const SizedBox(width: 8),
+                Flexible(child: _PriceBlock(quote: quote)),
               ],
             ),
             const SizedBox(height: 10),
-            Row(
-              children: [
-                _Metric('Conv', '${opp!.conviction}', tone),
-                _Metric('Dom', '${opp!.dominanceScore}', PkTheme.green),
-                _Metric('Persist', '${opp!.persistenceSeconds}s', PkTheme.blue),
-                _Metric(
-                  'Vel',
-                  '${opp!.convictionVelocity > 0 ? '+' : ''}${opp!.convictionVelocity}',
-                  opp!.convictionVelocity >= 0 ? PkTheme.green : PkTheme.red,
-                ),
-              ],
-            ),
+            if (provenance.scoreReliable)
+              Row(
+                children: [
+                  _Metric('Conv', '${opp!.conviction}', tone),
+                  _Metric('Dom', '${opp!.dominanceScore}', PkTheme.green),
+                  _Metric('Persist', '${opp!.persistenceSeconds}s', PkTheme.blue),
+                  _Metric(
+                    'Vel',
+                    '${opp!.convictionVelocity > 0 ? '+' : ''}${opp!.convictionVelocity}',
+                    opp!.convictionVelocity >= 0 ? PkTheme.green : PkTheme.red,
+                  ),
+                ],
+              )
+            else
+              const Text(
+                'Score unavailable',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: PkTheme.orange),
+              ),
+            const SizedBox(height: 8),
+            ProvenanceBlock(view: provenance),
             const SizedBox(height: 8),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -96,8 +110,10 @@ class DominantHeroCard extends ConsumerWidget {
                 style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: lifecycle),
               ),
             ),
-            const SizedBox(height: 8),
-            PersistenceBar(value: opp!.institutionalPressure),
+            if (provenance.scoreReliable) ...[
+              const SizedBox(height: 8),
+              PersistenceBar(value: opp!.institutionalPressure),
+            ],
             if (why.isNotEmpty) ...[
               const SizedBox(height: 8),
               Text(why, style: const TextStyle(fontSize: 11, color: PkTheme.yellow)),
@@ -124,13 +140,16 @@ class _PriceBlock extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
         Text(
-          formatPrice(quote?.price),
+          formatQuotePrice(quote?.price),
           style: TextStyle(
-            fontSize: 20,
+            fontSize: quote?.price == null || (quote!.price! <= 0) ? 14 : 20,
             fontWeight: FontWeight.w700,
-            color: quote == null ? PkTheme.muted : (up ? PkTheme.green : PkTheme.red),
+            color: quote?.price == null || quote!.price! <= 0
+                ? PkTheme.orange
+                : (up ? PkTheme.green : PkTheme.red),
           ),
         ),
+        const Text('Quote feed', style: TextStyle(fontSize: 9, color: PkTheme.muted)),
         Text(formatPct(pct), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: up ? PkTheme.green : PkTheme.red)),
         if (quote?.stale == true)
           Container(
@@ -171,6 +190,8 @@ class _Metric extends StatelessWidget {
     );
   }
 }
+
+bool _isCode(String line) => RegExp(r'^[A-Z][A-Z0-9_]+$').hasMatch(line.trim());
 
 class _Badge extends StatelessWidget {
   const _Badge(this.text, this.color);

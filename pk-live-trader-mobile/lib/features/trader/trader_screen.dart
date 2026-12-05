@@ -9,6 +9,9 @@ import '../../widgets/dominant_hero_card.dart';
 import '../../widgets/opportunity_row.dart';
 import '../../widgets/connection_banner.dart';
 import '../../widgets/status_bar.dart';
+import '../../core/util/price_provenance.dart';
+import '../../core/util/row_provenance.dart';
+import '../../widgets/scanner_status_banner.dart';
 
 /// Top screen — dominant hero + ranked scanner (Tier 1 + Tier 2 polling).
 class TraderScreen extends ConsumerWidget {
@@ -19,6 +22,15 @@ class TraderScreen extends ConsumerWidget {
     final s = ref.watch(liveTerminalProvider);
     final t1 = s.tier1;
     final ranked = (t1?.topRanked ?? []).take(AppConfig.scannerRowLimit).toList();
+    final watched = [
+      if (t1?.dominant != null) t1!.dominant!,
+      ...ranked,
+      ...?t1?.degrading,
+    ];
+    final views = [
+      for (final o in watched)
+        provenanceForOpportunity(opp: o, scanner: s.scanner, quote: s.quotes[o.symbol.toUpperCase()]),
+    ];
 
     return RefreshIndicator(
       onRefresh: () => ref.read(liveTerminalProvider.notifier).refreshNow(),
@@ -29,6 +41,19 @@ class TraderScreen extends ConsumerWidget {
           const ConnectionBanner(),
           const ControlToggles(),
           const SizedBox(height: 8),
+          ScannerStatusBanner(
+            scannerError: s.scannerError,
+            stale: views.any((v) => v.scannerResponseStale) ||
+                scannerResponseIsStale(
+                  received: s.scanner != null,
+                  generatedAtMs: s.scanner?.generatedAt,
+                  hasGeneratedAt: s.scanner?.hasGeneratedAt ?? false,
+                ),
+            marketClosed: views.any((v) => v.marketClosed) ||
+                (s.scanner?.opportunities.any((o) =>
+                        o.facts.marketClosed || (o.facts.windowLabel ?? '').toUpperCase() == 'CLOSED') ??
+                    false),
+          ),
           DominantHeroCard(opp: t1?.dominant),
           const Padding(
             padding: EdgeInsets.only(top: 12, bottom: 6),

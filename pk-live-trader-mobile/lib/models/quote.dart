@@ -8,7 +8,7 @@ class SymbolQuote {
     this.timestamp,
   });
 
-  final double price;
+  final double? price;
   final double? change;
   final double? changePercent;
   final bool stale;
@@ -16,7 +16,7 @@ class SymbolQuote {
   final int? timestamp;
 
   factory SymbolQuote.fromJson(Map<String, dynamic> j) => SymbolQuote(
-        price: (j['price'] as num?)?.toDouble() ?? 0,
+        price: (j['price'] as num?)?.toDouble(),
         change: (j['change'] as num?)?.toDouble(),
         changePercent: (j['changePercent'] as num?)?.toDouble(),
         stale: j['stale'] as bool? ?? false,

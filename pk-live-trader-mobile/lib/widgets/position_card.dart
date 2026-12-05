@@ -20,7 +20,7 @@ class PositionCard extends ConsumerWidget {
     final last = quote?.price;
     double? unrealized;
     double? pct;
-    if (last != null && entry != null && entry > 0 && qty > 0) {
+    if (last != null && last > 0 && entry != null && entry > 0 && qty > 0) {
       unrealized = (last - entry) * qty;
       pct = ((last - entry) / entry) * 100;
     }

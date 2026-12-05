@@ -7,7 +7,9 @@ import '../../core/config/backend_config.dart';
 import '../../models/live_trader_snapshot.dart';
 import '../../models/quote.dart';
 import '../../models/runtime_controls.dart';
+import '../../models/scanner_snapshot.dart';
 import '../../models/tier1_snapshot.dart';
+import '../api/live_scanner_api.dart';
 import '../api/live_trader_api.dart';
 import '../api/paper_execution_api.dart';
 import '../api/quotes_api.dart';
@@ -20,45 +22,59 @@ class LiveTerminalState {
     this.snapshot,
     this.runtime,
     this.quotes = const {},
+    this.scanner,
     this.quoteDelayed = false,
     this.loading = true,
     this.error,
+    this.scannerError,
     this.lastTier1At,
     this.lastSnapshotAt,
+    this.lastScannerAt,
   });
 
   final Tier1Snapshot? tier1;
   final LiveTraderSnapshot? snapshot;
   final RuntimeControls? runtime;
   final Map<String, SymbolQuote> quotes;
+  final ScannerSnapshot? scanner;
   final bool quoteDelayed;
   final bool loading;
   final String? error;
+  final String? scannerError;
   final DateTime? lastTier1At;
   final DateTime? lastSnapshotAt;
+  final DateTime? lastScannerAt;
 
   LiveTerminalState copyWith({
     Tier1Snapshot? tier1,
     LiveTraderSnapshot? snapshot,
     RuntimeControls? runtime,
     Map<String, SymbolQuote>? quotes,
+    ScannerSnapshot? scanner,
     bool? quoteDelayed,
     bool? loading,
     String? error,
+    String? scannerError,
     DateTime? lastTier1At,
     DateTime? lastSnapshotAt,
+    DateTime? lastScannerAt,
     bool clearError = false,
+    bool clearScannerError = false,
+    bool clearScanner = false,
   }) =>
       LiveTerminalState(
         tier1: tier1 ?? this.tier1,
         snapshot: snapshot ?? this.snapshot,
         runtime: runtime ?? this.runtime,
         quotes: quotes ?? this.quotes,
+        scanner: clearScanner ? null : (scanner ?? this.scanner),
         quoteDelayed: quoteDelayed ?? this.quoteDelayed,
         loading: loading ?? this.loading,
         error: clearError ? null : (error ?? this.error),
+        scannerError: clearScannerError ? null : (scannerError ?? this.scannerError),
         lastTier1At: lastTier1At ?? this.lastTier1At,
         lastSnapshotAt: lastSnapshotAt ?? this.lastSnapshotAt,
+        lastScannerAt: lastScannerAt ?? this.lastScannerAt,
       );
 }
 
@@ -67,10 +83,12 @@ class LiveTraderRepository extends Notifier<LiveTerminalState> {
   Timer? _tier1Timer;
   Timer? _snapshotTimer;
   Timer? _quoteTimer;
+  Timer? _scannerTimer;
   bool _disposed = false;
   int _bootGen = 0;
 
   LiveTraderApi get _api => ref.read(liveTraderApiProvider);
+  LiveScannerApi get _scannerApi => ref.read(liveScannerApiProvider);
   QuotesApi get _quotesApi => ref.read(quotesApiProvider);
   PaperExecutionApi get _paperApi => ref.read(paperExecutionApiProvider);
 
@@ -93,7 +111,7 @@ class LiveTraderRepository extends Notifier<LiveTerminalState> {
     _cancelTimers();
     _quoteCache.clear();
     final gen = ++_bootGen;
-    state = state.copyWith(loading: true, clearError: true);
+    state = state.copyWith(loading: true, clearError: true, clearScanner: true, clearScannerError: true);
     await _bootstrap(gen);
   }
 
@@ -119,15 +137,18 @@ class LiveTraderRepository extends Notifier<LiveTerminalState> {
     _tier1Timer?.cancel();
     _snapshotTimer?.cancel();
     _quoteTimer?.cancel();
+    _scannerTimer?.cancel();
 
     _tier1Timer = Timer.periodic(AppConfig.tier1Interval, (_) => _pollTier1());
     _snapshotTimer =
         Timer.periodic(AppConfig.snapshotInterval, (_) => _pollSnapshot());
     _quoteTimer = Timer.periodic(AppConfig.quotesInterval, (_) => _pollQuotes());
+    _scannerTimer = Timer.periodic(AppConfig.scannerInterval, (_) => _pollScanner());
 
     _pollTier1();
     _pollSnapshot();
     _pollQuotes();
+    _pollScanner();
   }
 
   Future<void> _pollTier1() async {
@@ -175,6 +196,22 @@ class LiveTraderRepository extends Notifier<LiveTerminalState> {
     return syms.take(32).toList();
   }
 
+  Future<void> _pollScanner() async {
+    if (!(state.runtime?.scanningEnabled ?? true)) return;
+    try {
+      final snap = await _scannerApi.snapshot();
+      if (_disposed) return;
+      state = state.copyWith(
+        scanner: snap,
+        lastScannerAt: DateTime.now(),
+        clearScannerError: true,
+      );
+    } catch (_) {
+      if (_disposed) return;
+      state = state.copyWith(scannerError: 'Scanner snapshot unavailable');
+    }
+  }
+
   Future<void> _pollQuotes() async {
     final symbols = _visibleSymbols();
     if (symbols.isEmpty) return;
@@ -204,6 +241,7 @@ class LiveTraderRepository extends Notifier<LiveTerminalState> {
         _tier1Timer?.cancel();
         _snapshotTimer?.cancel();
         _quoteTimer?.cancel();
+        _scannerTimer?.cancel();
       } else {
         _startPolling();
       }
@@ -241,16 +279,18 @@ class LiveTraderRepository extends Notifier<LiveTerminalState> {
       await reconnect();
       return;
     }
-    await Future.wait([_pollTier1(), _pollSnapshot(), _pollQuotes()]);
+    await Future.wait([_pollTier1(), _pollSnapshot(), _pollQuotes(), _pollScanner()]);
   }
 
   void _cancelTimers() {
     _tier1Timer?.cancel();
     _snapshotTimer?.cancel();
     _quoteTimer?.cancel();
+    _scannerTimer?.cancel();
     _tier1Timer = null;
     _snapshotTimer = null;
     _quoteTimer = null;
+    _scannerTimer = null;
   }
 
   void _dispose() {

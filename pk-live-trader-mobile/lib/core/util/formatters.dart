@@ -5,6 +5,12 @@ String formatPrice(double? v) {
   return '\$${v.toStringAsFixed(2)}';
 }
 
+/// Scanner and quote rows. A missing or non-positive price is not shown as $0.00.
+String formatQuotePrice(double? v) {
+  if (v == null || v.isNaN || v <= 0) return 'Price unavailable';
+  return formatPrice(v);
+}
+
 String formatPct(double? pct) {
   if (pct == null || pct.isNaN) return '—';
   final sign = pct > 0 ? '+' : '';

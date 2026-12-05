@@ -21,8 +21,9 @@ class PnlScreen extends ConsumerWidget {
       final q = quotes[p.symbol];
       final entry = p.avgEntry;
       final qty = p.quantity ?? 0;
-      if (q != null && entry != null && qty > 0) {
-        liveUnrealized += (q.price - entry) * qty;
+      final last = q?.price;
+      if (last != null && last > 0 && entry != null && qty > 0) {
+        liveUnrealized += (last - entry) * qty;
       }
     }
 
