@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../core/theme/pk_theme.dart';
+import '../core/util/formatters.dart';
 import '../core/util/price_provenance.dart';
+import '../models/opportunity_facts.dart';
 import '../models/ranked_opportunity.dart';
 
 class ScoreRow extends StatelessWidget {
@@ -29,6 +31,46 @@ class ScoreRow extends StatelessWidget {
         Text('P${opp.persistenceSeconds}s', style: style),
         Text('V${vel >= 0 ? '+' : ''}$vel', style: style),
         Text('D${opp.dominanceScore}', style: style),
+      ],
+    );
+  }
+}
+
+/// The price that produced the scanner score, with the source and time that belong to it.
+class ScorePriceGroup extends StatelessWidget {
+  const ScorePriceGroup({super.key, required this.facts, this.alignEnd = false});
+
+  final OpportunityFacts facts;
+  final bool alignEnd;
+
+  @override
+  Widget build(BuildContext context) {
+    final price = facts.hasEvaluationPrice && facts.evaluationPrice != null && facts.evaluationPrice! > 0
+        ? formatPrice(facts.evaluationPrice)
+        : 'Score price unavailable';
+    final source = (facts.priceSource == null || facts.priceSource!.trim().isEmpty)
+        ? 'source unavailable'
+        : facts.priceSource!.trim();
+    final asOf = (facts.priceAsOf == null || facts.priceAsOf!.trim().isEmpty)
+        ? 'time unavailable'
+        : facts.priceAsOf!.trim();
+    final align = alignEnd ? CrossAxisAlignment.end : CrossAxisAlignment.start;
+    final textAlign = alignEnd ? TextAlign.end : TextAlign.start;
+    return Column(
+      crossAxisAlignment: align,
+      children: [
+        Text(
+          price,
+          textAlign: textAlign,
+          style: TextStyle(
+            fontSize: price == 'Score price unavailable' ? 12 : 16,
+            fontWeight: FontWeight.w800,
+            color: price == 'Score price unavailable' ? PkTheme.orange : PkTheme.text,
+          ),
+        ),
+        Text('Score price', textAlign: textAlign, style: const TextStyle(fontSize: 9, color: PkTheme.muted)),
+        Text(source, textAlign: textAlign, style: const TextStyle(fontSize: 10, color: PkTheme.text)),
+        Text(asOf, textAlign: textAlign, style: const TextStyle(fontSize: 10, color: PkTheme.muted)),
       ],
     );
   }

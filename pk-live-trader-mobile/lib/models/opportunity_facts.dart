@@ -2,6 +2,8 @@
 /// and is never treated as a successful live tick.
 class OpportunityFacts {
   const OpportunityFacts({
+    this.evaluationPrice,
+    this.hasEvaluationPrice = false,
     this.priceSource,
     this.hasPriceSource = false,
     this.priceAsOf,
@@ -39,6 +41,9 @@ class OpportunityFacts {
 
   static const empty = OpportunityFacts();
 
+  /// Price used to score the row. Separate from the quote feed.
+  final double? evaluationPrice;
+  final bool hasEvaluationPrice;
   final String? priceSource;
   final bool hasPriceSource;
   final String? priceAsOf;
@@ -94,7 +99,10 @@ class OpportunityFacts {
       incomplete = j['sessionComplete'] != true;
     }
 
+    final evaluation = _firstNum(j, const ['evaluationPrice']);
     return OpportunityFacts(
+      evaluationPrice: evaluation.value,
+      hasEvaluationPrice: evaluation.present,
       priceSource: _str(j['priceSource']),
       hasPriceSource: j.containsKey('priceSource'),
       priceAsOf: _str(j['priceAsOf']),
@@ -141,6 +149,8 @@ class OpportunityFacts {
   OpportunityFacts overlay(OpportunityFacts? incoming) {
     if (incoming == null) return this;
     return OpportunityFacts(
+      evaluationPrice: incoming.hasEvaluationPrice ? incoming.evaluationPrice : evaluationPrice,
+      hasEvaluationPrice: incoming.hasEvaluationPrice || hasEvaluationPrice,
       priceSource: incoming.hasPriceSource ? incoming.priceSource : priceSource,
       hasPriceSource: incoming.hasPriceSource || hasPriceSource,
       priceAsOf: incoming.hasPriceAsOf ? incoming.priceAsOf : priceAsOf,
@@ -181,6 +191,8 @@ class OpportunityFacts {
   OpportunityFacts markHistorical() {
     if (historical) return this;
     return OpportunityFacts(
+      evaluationPrice: evaluationPrice,
+      hasEvaluationPrice: hasEvaluationPrice,
       priceSource: priceSource,
       hasPriceSource: hasPriceSource,
       priceAsOf: priceAsOf,

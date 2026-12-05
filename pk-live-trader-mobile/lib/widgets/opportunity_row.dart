@@ -103,7 +103,7 @@ class OpportunityCardBody extends StatelessWidget {
                         ),
                       ),
                       const Text(
-                        'Quote feed',
+                        'Quote',
                         style: TextStyle(fontSize: 9, color: PkTheme.muted),
                       ),
                     ],
@@ -128,6 +128,8 @@ class OpportunityCardBody extends StatelessWidget {
               formatRegimeLabel(opp.regime),
               style: const TextStyle(fontSize: 11, color: PkTheme.muted),
             ),
+            const SizedBox(height: 6),
+            ScorePriceGroup(facts: opp.facts),
             const SizedBox(height: 6),
             ProvenanceBlock(view: provenance),
           ],

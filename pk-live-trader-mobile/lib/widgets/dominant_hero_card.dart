@@ -74,7 +74,16 @@ class DominantHeroCard extends ConsumerWidget {
                   child: Text(opp!.symbol, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800)),
                 ),
                 const SizedBox(width: 8),
-                Flexible(child: _PriceBlock(quote: quote)),
+                Flexible(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      ScorePriceGroup(facts: opp!.facts, alignEnd: true),
+                      const SizedBox(height: 6),
+                      _PriceBlock(quote: quote),
+                    ],
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: 10),
@@ -149,7 +158,7 @@ class _PriceBlock extends StatelessWidget {
                 : (up ? PkTheme.green : PkTheme.red),
           ),
         ),
-        const Text('Quote feed', style: TextStyle(fontSize: 9, color: PkTheme.muted)),
+        const Text('Quote', style: TextStyle(fontSize: 9, color: PkTheme.muted)),
         Text(formatPct(pct), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: up ? PkTheme.green : PkTheme.red)),
         if (quote?.stale == true)
           Container(
