@@ -30,22 +30,43 @@ class PnlScreen extends ConsumerWidget {
     return RefreshIndicator(
       onRefresh: () => ref.read(liveTerminalProvider.notifier).refreshNow(),
       child: ListView(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(PkTheme.screenPad),
         physics: const AlwaysScrollableScrollPhysics(),
         children: [
         const Text('LIVE P&L', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: PkTheme.muted, letterSpacing: 1.2)),
         const SizedBox(height: 8),
-        _PnlCell('Unrealized ΣR', formatR(pnl?.unrealizedSumR)),
-        _PnlCell('Live unrealized \$', formatUsd(liveUnrealized),
-            color: liveUnrealized >= 0 ? PkTheme.green : PkTheme.red),
-        _PnlCell('Realized ΣR', formatR(pnl?.realizedSumR)),
-        _PnlCell('Avg realized R', formatR(analytics?.avgRealizedR ?? pnl?.avgRealizedR)),
-        _PnlCell('Open positions', '${pnl?.openPositions ?? 0}'),
-        _PnlCell('Closed today', '${pnl?.closedToday ?? 0}'),
-        _PnlCell('Continuation captures', '${pnl?.continuationCaptures ?? 0}'),
-        _PnlCell('Closed (all-time)', '${analytics?.closedCount ?? 0}'),
-        _PnlCell('Avg MFE R', formatR(analytics?.avgMfeR)),
-        _PnlCell('Avg MAE R', formatR(analytics?.avgMaeR)),
+        _Pair(
+          _PnlCell('Unrealized ΣR', _money(pnl?.unrealizedSumR, pnl?.snapshotStatus, (n) => formatR(n))),
+          _PnlCell(
+            'Live unrealized \$',
+            _money(
+              pnl?.snapshotStatus == 'UNAVAILABLE' ? null : liveUnrealized,
+              pnl?.snapshotStatus,
+              (n) => formatUsd(n.toDouble()),
+            ),
+            color: liveUnrealized >= 0 ? PkTheme.green : PkTheme.red,
+          ),
+        ),
+        _Pair(
+          _PnlCell('Realized ΣR', _money(pnl?.realizedSumR, pnl?.snapshotStatus, (n) => formatR(n))),
+          _PnlCell('Avg realized R', _money(analytics?.avgRealizedR ?? pnl?.avgRealizedR, pnl?.snapshotStatus, (n) => formatR(n))),
+        ),
+        _Pair(
+          _PnlCell('Open positions', '${pnl?.openPositions ?? 0}'),
+          _PnlCell('Closed today', '${pnl?.closedToday ?? 0}'),
+        ),
+        _Pair(
+          _PnlCell('Continuation captures', '${pnl?.continuationCaptures ?? 0}'),
+          _PnlCell('Closed (all-time)', '${analytics?.closedCount ?? 0}'),
+        ),
+        _Pair(
+          _PnlCell(excursionCaption('Avg favorable', pnl?.excursionUnit), _money(pnl?.avgFavorableExcursion, pnl?.snapshotStatus, (n) => formatR(n))),
+          _PnlCell(excursionCaption('Avg adverse', pnl?.excursionUnit), _money(pnl?.avgAdverseExcursion, pnl?.snapshotStatus, (n) => formatR(n))),
+        ),
+        _Pair(
+          _PnlCell('Avg MFE R', formatR(analytics?.avgMfeR)),
+          _PnlCell('Avg MAE R', formatR(analytics?.avgMaeR)),
+        ),
         const Padding(
           padding: EdgeInsets.only(top: 12),
           child: Text(
@@ -53,6 +74,33 @@ class PnlScreen extends ConsumerWidget {
             style: TextStyle(fontSize: 10, color: PkTheme.muted),
           ),
         ),
+        ],
+      ),
+    );
+  }
+}
+
+String _money(num? value, String? status, String Function(num value) format) {
+  if (status == null) return value == null ? '—' : format(value);
+  return dashboardNumber(value, status, format);
+}
+
+class _Pair extends StatelessWidget {
+  const _Pair(this.left, this.right);
+
+  final Widget left;
+  final Widget right;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(child: left),
+          const SizedBox(width: 6),
+          Expanded(child: right),
         ],
       ),
     );
@@ -69,13 +117,13 @@ class _PnlCell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Card(
-      margin: const EdgeInsets.only(bottom: 6),
       child: Padding(
         padding: const EdgeInsets.all(10),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(label, style: const TextStyle(fontSize: 12, color: PkTheme.muted)),
+            Text(label, style: const TextStyle(fontSize: 11, color: PkTheme.muted)),
+            const SizedBox(height: 2),
             Text(value, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: color ?? PkTheme.text)),
           ],
         ),

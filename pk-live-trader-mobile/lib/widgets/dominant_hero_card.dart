@@ -110,7 +110,7 @@ class DominantHeroCard extends ConsumerWidget {
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(opp.symbol, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w900)),
+                        Text(opp.symbol, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
                         const SizedBox(width: 8),
                         Text(
                           '${opp.convictionVelocity > 0 ? '+' : ''}${opp.convictionVelocity}',
@@ -127,7 +127,13 @@ class DominantHeroCard extends ConsumerWidget {
                         _Metric('Conv', '${opp.conviction}', tone),
                         _Metric('Dom', '${opp.dominanceScore}', PkTheme.green),
                         _Metric('Persist', '${opp.persistenceSeconds}', PkTheme.blue),
-                        _Metric('RVOL', opp.rvol.toStringAsFixed(1), opp.rvol >= 1.5 ? PkTheme.green : PkTheme.muted),
+                        _Metric(
+                          'RVOL',
+                          opp.rvolStatus == null || opp.rvolStatus!.trim().isEmpty
+                              ? opp.rvol.toStringAsFixed(1)
+                              : '${opp.rvol.toStringAsFixed(1)} ${opp.rvolStatus}',
+                          opp.rvol >= 1.5 ? PkTheme.green : PkTheme.muted,
+                        ),
                       ],
                     ),
                     const SizedBox(height: 4),
@@ -162,6 +168,14 @@ class DominantHeroCard extends ConsumerWidget {
                       ),
                     const SizedBox(height: 6),
                     _IntelligenceGrid(opp: opp),
+                    if (_provenance(opp).isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          _provenance(opp),
+                          style: const TextStyle(fontSize: 10, color: PkTheme.muted),
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -175,6 +189,20 @@ class DominantHeroCard extends ConsumerWidget {
         ),
       ],
     );
+  }
+
+  static String _provenance(RankedOpportunity opp) {
+    final parts = <String>[
+      if (opp.priceSource != null && opp.priceSource!.trim().isNotEmpty) opp.priceSource!.trim(),
+      if (opp.priceAsOf != null && opp.priceAsOf!.trim().isNotEmpty) opp.priceAsOf!.trim(),
+      if (opp.quoteFreshness != null && opp.quoteFreshness!.trim().isNotEmpty)
+        'quote ${opp.quoteFreshness}',
+      if (opp.vwap != null) 'VWAP ${opp.vwap!.toStringAsFixed(2)}',
+      if (opp.vwap == null && opp.vwapStatus != null && opp.vwapStatus!.trim().isNotEmpty)
+        opp.vwapStatus!.trim(),
+      if (opp.vwapReason != null && opp.vwapReason!.trim().isNotEmpty) opp.vwapReason!.trim(),
+    ];
+    return parts.join(' · ');
   }
 
   static String _compactNarrative(RankedOpportunity opp) {

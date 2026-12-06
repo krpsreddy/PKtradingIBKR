@@ -16,6 +16,27 @@ String formatR(num? v) {
   return v.toStringAsFixed(3);
 }
 
+/// Dashboard numbers. Zero is shown only for an AVAILABLE snapshot.
+String dashboardNumber(num? value, String? snapshotStatus, String Function(num value) format) {
+  if (snapshotStatus == 'UNAVAILABLE' || value == null) return '—';
+  if (value == 0 && snapshotStatus != 'AVAILABLE') return '—';
+  return format(value);
+}
+
+String excursionCaption(String name, String? unit) {
+  switch (unit) {
+    case 'R':
+      return '$name (R)';
+    case 'ENTRY_PRICE_FRACTION':
+      return '$name (entry-price fraction)';
+    case null:
+    case '':
+      return name;
+    default:
+      return '$name ($unit)';
+  }
+}
+
 String formatUsd(double? v) {
   if (v == null || v.isNaN) return '—';
   final sign = v >= 0 ? '+' : '';

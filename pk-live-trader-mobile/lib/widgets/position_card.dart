@@ -37,28 +37,31 @@ class _PositionCardState extends State<PositionCard> {
             builder: (_) => PositionDetailScreen(position: position),
           ),
         ),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(PkTheme.radius),
         child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(PkTheme.cardPad),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(position.symbol, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+            Row(
+              children: [
+                Text(position.symbol, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                const Spacer(),
+                if (position.recordKind != null)
+                  Text(
+                    position.recordKind!,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: position.recordKind == 'Simulated research' ? PkTheme.orange : PkTheme.green,
+                    ),
+                  ),
+              ],
+            ),
             Text(
               '${formatLifecycleLabel(position.orderStatus ?? position.status)} · ${formatRegimeLabel(position.regime)}',
               style: const TextStyle(fontSize: 10, color: PkTheme.muted),
             ),
-            if (position.executionSource != null) ...[
-              const SizedBox(height: 4),
-              Text(
-                formatLifecycleLabel(position.executionSource),
-                style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
-                  color: position.executionSource == 'SIMULATED' ? PkTheme.orange : PkTheme.green,
-                ),
-              ),
-            ],
             const SizedBox(height: 10),
             _row('Entry', formatPrice(entry)),
             _row('Current', formatPrice(current)),

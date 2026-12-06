@@ -104,6 +104,13 @@ class LiveTraderSnapshot {
           .toList();
     }
 
+    final pnlJson = Map<String, dynamic>.from(
+      j['pnl'] as Map<String, dynamic>? ?? {},
+    );
+    if (j.containsKey('snapshotStatus') && !pnlJson.containsKey('snapshotStatus')) {
+      pnlJson['snapshotStatus'] = j['snapshotStatus'];
+    }
+
     return LiveTraderSnapshot(
       tier1: Tier1Snapshot.fromJson(
           j['tier1'] as Map<String, dynamic>? ?? {}),
@@ -112,8 +119,7 @@ class LiveTraderSnapshot {
       paperStatus: PaperStatus.fromJson(
           j['paperStatus'] as Map<String, dynamic>?),
       activePositions: pos(j['activePositions']),
-      pnl: PnlSummary.fromJson(
-          j['pnl'] as Map<String, dynamic>? ?? {}),
+      pnl: PnlSummary.fromJson(pnlJson),
       advisories: adv(j['advisories']),
       runtime: RuntimeControls.fromJson(
           j['runtime'] as Map<String, dynamic>? ?? {}),

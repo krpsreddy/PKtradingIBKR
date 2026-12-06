@@ -75,8 +75,9 @@ class _ShellScreenState extends ConsumerState<ShellScreen> {
 
     return Scaffold(
       appBar: AppBar(
+        toolbarHeight: 46,
         title: const Text('PK Live Trader',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
         backgroundColor: PkTheme.bg,
       ),
       body: Column(
@@ -91,6 +92,7 @@ class _ShellScreenState extends ConsumerState<ShellScreen> {
         ],
       ),
       bottomNavigationBar: NavigationBar(
+        height: 60,
         selectedIndex: _index,
         onDestinationSelected: _onTabSelected,
         backgroundColor: PkTheme.panel,

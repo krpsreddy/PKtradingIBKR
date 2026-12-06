@@ -4,9 +4,12 @@ import 'package:flutter/material.dart';
 class PkTheme {
   PkTheme._();
 
-  static const Color bg = Color(0xFF0D1117);
-  static const Color panel = Color(0xFF161B22);
-  static const Color border = Color(0xFF30363D);
+  static const Color bg = Color(0xFF0B0E13);
+  static const Color panel = Color(0xFF141922);
+  static const Color border = Color(0xFF2A3140);
+  static const double radius = 8;
+  static const double cardPad = 10;
+  static const double screenPad = 10;
   static const Color text = Color(0xFFE6EDF3);
   static const Color muted = Color(0xFF8B949E);
   static const Color green = Color(0xFF3FB950);
@@ -30,15 +33,25 @@ class PkTheme {
         foregroundColor: text,
         elevation: 0,
         centerTitle: false,
+        toolbarHeight: 46,
+        titleTextStyle: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: text),
       ),
       cardTheme: CardThemeData(
         color: panel,
         elevation: 0,
+        margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(radius),
           side: const BorderSide(color: border),
         ),
       ),
+      navigationBarTheme: const NavigationBarThemeData(
+        height: 60,
+        backgroundColor: panel,
+        indicatorColor: Color(0x333FB950),
+        labelTextStyle: WidgetStatePropertyAll(TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+      ),
+      visualDensity: VisualDensity.compact,
       dividerColor: border,
       textTheme: base.textTheme.apply(
         bodyColor: text,

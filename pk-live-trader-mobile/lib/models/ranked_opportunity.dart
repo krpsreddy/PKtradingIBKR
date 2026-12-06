@@ -28,6 +28,13 @@ class RankedOpportunity {
     this.targetLabel = '—',
     this.projectedR = '—',
     this.dataFreshness = 'LIVE',
+    this.rvolStatus,
+    this.vwap,
+    this.vwapStatus,
+    this.vwapReason,
+    this.priceSource,
+    this.quoteFreshness,
+    this.priceAsOf,
     this.reliabilityBoost = 0,
     this.marketAligned = true,
     this.lastTickMs = 0,
@@ -61,6 +68,13 @@ class RankedOpportunity {
   final String targetLabel;
   final String projectedR;
   final String dataFreshness;
+  final String? rvolStatus;
+  final double? vwap;
+  final String? vwapStatus;
+  final String? vwapReason;
+  final String? priceSource;
+  final String? quoteFreshness;
+  final String? priceAsOf;
   final int reliabilityBoost;
   final bool marketAligned;
   final int lastTickMs;
@@ -97,6 +111,13 @@ class RankedOpportunity {
         targetLabel: base.targetLabel,
         projectedR: base.projectedR,
         dataFreshness: base.dataFreshness,
+        rvolStatus: base.rvolStatus,
+        vwap: base.vwap,
+        vwapStatus: base.vwapStatus,
+        vwapReason: base.vwapReason,
+        priceSource: base.priceSource,
+        quoteFreshness: base.quoteFreshness,
+        priceAsOf: base.priceAsOf,
         reliabilityBoost: base.reliabilityBoost,
         marketAligned: base.marketAligned,
         lastTickMs: base.lastTickMs,
@@ -192,6 +213,13 @@ class RankedOpportunity {
       targetLabel: j['targetLabel'] as String? ?? '—',
       projectedR: j['projectedR'] as String? ?? '—',
       dataFreshness: j['dataFreshness'] as String? ?? 'LIVE',
+      rvolStatus: j['rvolStatus'] as String?,
+      vwap: (j['vwap'] as num?)?.toDouble(),
+      vwapStatus: j['vwapStatus'] as String?,
+      vwapReason: j['vwapReason'] as String?,
+      priceSource: j['priceSource'] as String?,
+      quoteFreshness: j['quoteFreshness'] as String?,
+      priceAsOf: j['priceAsOf'] as String?,
       reliabilityBoost: (j['reliabilityBoost'] as num?)?.toInt() ?? 0,
       marketAligned: j['marketAligned'] as bool? ?? true,
       lastTickMs: (j['lastTickMs'] as num?)?.toInt() ?? 0,

@@ -42,12 +42,12 @@ class OpportunityRow extends ConsumerWidget {
               ? [BoxShadow(color: PkTheme.blue.withValues(alpha: 0.15), blurRadius: 6)]
               : null,
         ),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: PkTheme.cardPad, vertical: 6),
         child: Column(
           children: [
             Row(
               children: [
-                Text(opp.symbol, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                Text(opp.symbol, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
                 if (rank > 0) ...[
                   const SizedBox(width: 6),
                   Text('#$rank', style: const TextStyle(fontSize: 10, color: PkTheme.muted)),
@@ -82,6 +82,10 @@ class OpportunityRow extends ConsumerWidget {
               alignment: Alignment.centerLeft,
               child: Text(formatRegimeLabel(opp.regime), style: const TextStyle(fontSize: 10, color: PkTheme.muted)),
             ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(_qualityLine(opp), style: const TextStyle(fontSize: 10, color: PkTheme.muted)),
+            ),
           ],
         ),
       ),
@@ -90,6 +94,26 @@ class OpportunityRow extends ConsumerWidget {
   }
 
   static const _mini = TextStyle(fontSize: 10, color: PkTheme.muted);
+
+  static String _qualityLine(RankedOpportunity opp) {
+    final parts = <String>[
+      'RVOL ${opp.rvol.toStringAsFixed(1)}',
+      if (opp.rvolStatus != null && opp.rvolStatus!.trim().isNotEmpty) opp.rvolStatus!.trim(),
+      opp.dataFreshness,
+      if (opp.quoteFreshness != null && opp.quoteFreshness!.trim().isNotEmpty)
+        'quote ${opp.quoteFreshness}',
+      if (opp.priceSource != null && opp.priceSource!.trim().isNotEmpty) opp.priceSource!,
+    ];
+    if (opp.vwap != null) {
+      parts.add('VWAP ${opp.vwap!.toStringAsFixed(2)}');
+    } else if (opp.vwapStatus != null && opp.vwapStatus!.trim().isNotEmpty) {
+      parts.add(opp.vwapStatus!.trim());
+      if (opp.vwapReason != null && opp.vwapReason!.trim().isNotEmpty) {
+        parts.add(opp.vwapReason!.trim());
+      }
+    }
+    return parts.join(' · ');
+  }
 
   static Widget _chip(String label, [Color? colorOverride]) {
     final Color color = colorOverride ??

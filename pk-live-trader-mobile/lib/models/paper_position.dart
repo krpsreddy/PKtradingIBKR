@@ -22,6 +22,8 @@ class PaperPosition {
     this.entryPriceSource,
     this.limitEntryPrice,
     this.executionSource,
+    this.orderType,
+    this.ibkrOrderId,
     this.orderStatus,
     this.brokerOrderId,
     this.brokerPermId,
@@ -58,6 +60,8 @@ class PaperPosition {
   final String? entryPriceSource;
   final double? limitEntryPrice;
   final String? executionSource;
+  final String? orderType;
+  final String? ibkrOrderId;
   final String? orderStatus;
   final String? brokerOrderId;
   final String? brokerPermId;
@@ -73,6 +77,21 @@ class PaperPosition {
 
   /// Display entry uses fill when available (Phase 233 audit).
   double? get avgEntry => fillPrice ?? entryPrice;
+
+  /// Uses fields the payload actually sent. An absent source stays unlabeled.
+  String? get recordKind {
+    final source = executionSource?.trim() ?? '';
+    final type = orderType?.trim().toUpperCase() ?? '';
+    final upper = source.toUpperCase();
+    if (upper == 'SIMULATED' || simulatedFill == true || type.startsWith('SIM')) {
+      return 'Simulated research';
+    }
+    if (upper.contains('IBKR') || (ibkrOrderId != null && ibkrOrderId!.trim().isNotEmpty)) {
+      return 'IBKR paper';
+    }
+    if (source.isNotEmpty) return source;
+    return null;
+  }
 
   factory PaperPosition.fromJson(Map<String, dynamic> j) => PaperPosition(
         id: (j['id'] as num?)?.toInt() ?? 0,
@@ -100,6 +119,8 @@ class PaperPosition {
         entryPriceSource: j['entryPriceSource'] as String?,
         limitEntryPrice: (j['limitEntryPrice'] as num?)?.toDouble(),
         executionSource: j['executionSource'] as String?,
+        orderType: j['orderType'] as String?,
+        ibkrOrderId: j['ibkrOrderId']?.toString(),
         orderStatus: j['orderStatus'] as String?,
         brokerOrderId: j['brokerOrderId'] as String?,
         brokerPermId: j['brokerPermId'] as String?,
@@ -131,6 +152,10 @@ class PnlSummary {
     required this.closedToday,
     this.avgRealizedR,
     this.continuationCaptures,
+    this.snapshotStatus,
+    this.avgFavorableExcursion,
+    this.avgAdverseExcursion,
+    this.excursionUnit,
   });
 
   final double? unrealizedSumR;
@@ -139,6 +164,10 @@ class PnlSummary {
   final int closedToday;
   final double? avgRealizedR;
   final int? continuationCaptures;
+  final String? snapshotStatus;
+  final double? avgFavorableExcursion;
+  final double? avgAdverseExcursion;
+  final String? excursionUnit;
 
   factory PnlSummary.fromJson(Map<String, dynamic> j) => PnlSummary(
         unrealizedSumR: (j['unrealizedSumR'] as num?)?.toDouble(),
@@ -147,6 +176,10 @@ class PnlSummary {
         closedToday: (j['closedToday'] as num?)?.toInt() ?? 0,
         avgRealizedR: (j['avgRealizedR'] as num?)?.toDouble(),
         continuationCaptures: (j['continuationCaptures'] as num?)?.toInt(),
+        snapshotStatus: j['snapshotStatus'] as String?,
+        avgFavorableExcursion: (j['avgFavorableExcursion'] as num?)?.toDouble(),
+        avgAdverseExcursion: (j['avgAdverseExcursion'] as num?)?.toDouble(),
+        excursionUnit: j['excursionUnit'] as String?,
       );
 }
 

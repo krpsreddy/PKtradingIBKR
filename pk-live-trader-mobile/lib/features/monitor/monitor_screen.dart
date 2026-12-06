@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/pk_theme.dart';
 import '../../models/broker_profile.dart';
+import '../../models/live_trader_snapshot.dart';
+import '../../models/runtime_controls.dart';
 import '../../models/trading_readiness.dart';
 import '../../services/polling/broker_repository.dart';
 import '../../services/polling/live_trader_repository.dart';
@@ -39,6 +41,8 @@ class MonitorScreen extends ConsumerWidget {
     return ListView(
       padding: const EdgeInsets.all(12),
       children: [
+        _MonitorStrip(runtime: rt, brokerConnected: broker?.connected, paper: paper),
+        const SizedBox(height: 8),
         const BackendConnectionPanel(),
         const SizedBox(height: 12),
         TradingReadinessCard(
@@ -159,6 +163,44 @@ class MonitorScreen extends ConsumerWidget {
         ),
       ],
     );
+  }
+}
+
+class _MonitorStrip extends StatelessWidget {
+  const _MonitorStrip({
+    required this.runtime,
+    required this.brokerConnected,
+    required this.paper,
+  });
+
+  final RuntimeControls? runtime;
+  final bool? brokerConnected;
+  final PaperStatus? paper;
+
+  @override
+  Widget build(BuildContext context) {
+    final rt = runtime;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(PkTheme.cardPad),
+        child: Wrap(
+          spacing: 12,
+          runSpacing: 4,
+          children: [
+            _bit('Mode', rt?.executionMode ?? '—'),
+            _bit('IBKR', brokerConnected == null ? '—' : (brokerConnected! ? 'connected' : 'off')),
+            _bit('Paper', paper == null ? '—' : (paper!.safetyAllowed ? 'safe' : 'blocked')),
+            _bit('AUTO', rt == null ? '—' : (rt.autoExecutionEnabled ? 'ON' : 'OFF')),
+            _bit('Kill', rt == null ? '—' : (rt.killSwitchActive ? 'ON' : 'OFF')),
+            _bit('Telegram', rt == null ? '—' : (rt.telegramEnabled ? 'ON' : 'OFF')),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _bit(String label, String value) {
+    return Text('$label $value', style: const TextStyle(fontSize: 11, color: PkTheme.muted));
   }
 }
 
