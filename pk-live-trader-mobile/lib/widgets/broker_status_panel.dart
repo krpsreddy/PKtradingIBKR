@@ -49,6 +49,11 @@ class BrokerStatusPanel extends ConsumerWidget {
               letterSpacing: 1.1,
             ),
           ),
+          const SizedBox(height: 2),
+          const Text(
+            'Connection profile. Not the execution mode.',
+            style: TextStyle(fontSize: 10, color: PkTheme.muted),
+          ),
           const SizedBox(height: 6),
           Row(
             children: [
@@ -104,7 +109,7 @@ class BrokerStatusPanel extends ConsumerWidget {
           const SizedBox(height: 4),
           Text(
             [
-              'Mode: ${status?.mode ?? '—'}',
+              'Broker profile: ${status?.mode ?? '—'}',
               if (status?.profile != null && status!.profile != '—')
                 'Profile: ${status.profile}',
               if (status?.latencyMs != null) 'Latency: ${status!.latencyMs}ms',

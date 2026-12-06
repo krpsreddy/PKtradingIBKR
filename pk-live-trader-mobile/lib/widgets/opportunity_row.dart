@@ -17,11 +17,17 @@ class OpportunityRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final quote = ref.watch(symbolQuoteProvider(opp.symbol));
+    final q = quote;
     final focus = ref.watch(selectedOpportunityProvider);
     final isSelected = focus.opportunity?.symbol == opp.symbol;
     final accent = OpportunityAccent.borderColor(opp);
-    final pct = quote?.changePercent;
-    final up = (pct ?? 0) >= 0;
+    final move = sessionMoveLabel(
+      changePercent: q?.changePercent,
+      marketClosed: opp.marketClosed,
+      freshness: opp.sessionFreshnessLabel,
+      quoteStale: q != null && q.staleReported ? q.stale : null,
+    );
+    final up = (q?.changePercent ?? 0) >= 0;
     final chips = OpportunityAccent.chips(opp);
 
     return Card(
@@ -59,9 +65,22 @@ class OpportunityRow extends ConsumerWidget {
                   Icon(Icons.adjust, size: 10, color: PkTheme.blue.withValues(alpha: 0.9)),
                 ],
                 const Spacer(),
-                Text(formatPrice(quote?.price), style: TextStyle(fontWeight: FontWeight.w700, color: up ? PkTheme.green : PkTheme.red)),
+                Text(
+                  formatPrice(q?.price),
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: move.live ? (up ? PkTheme.green : PkTheme.red) : PkTheme.text,
+                  ),
+                ),
                 const SizedBox(width: 8),
-                Text(formatPct(pct), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: up ? PkTheme.green : PkTheme.red)),
+                Text(
+                  move.text,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: move.live ? (up ? PkTheme.green : PkTheme.red) : PkTheme.yellow,
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: 4),
@@ -101,6 +120,11 @@ class OpportunityRow extends ConsumerWidget {
                 style: const TextStyle(fontSize: 10, color: PkTheme.muted),
               ),
             ),
+            if (opp.priceAsOf != null && opp.priceAsOf!.trim().isNotEmpty)
+              Text(
+                move.lastSession ? 'Last session ${opp.priceAsOf}' : 'Last bar ${opp.priceAsOf}',
+                style: const TextStyle(fontSize: 9, color: PkTheme.muted),
+              ),
           ],
         ),
       ),

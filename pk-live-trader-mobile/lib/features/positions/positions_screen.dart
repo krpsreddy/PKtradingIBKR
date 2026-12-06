@@ -24,7 +24,7 @@ class PositionsScreen extends ConsumerWidget {
     return RefreshIndicator(
       onRefresh: () => ref.read(liveTerminalProvider.notifier).refreshNow(),
       child: ListView(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
         physics: const AlwaysScrollableScrollPhysics(),
         children: [
         const Text('ACTIVE POSITIONS', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: PkTheme.muted, letterSpacing: 1.2)),

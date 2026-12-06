@@ -120,7 +120,7 @@ class DominantHeroCard extends ConsumerWidget {
                         ),
                         Text(opp.velocityTrend, style: TextStyle(fontSize: 9, color: velColor)),
                         const Spacer(),
-                        _PriceBlock(quote: quote),
+                        _PriceBlock(quote: quote, opp: opp),
                       ],
                     ),
                     const SizedBox(height: 6),
@@ -170,6 +170,14 @@ class DominantHeroCard extends ConsumerWidget {
                       ),
                     const SizedBox(height: 6),
                     _IntelligenceGrid(opp: opp),
+                    if (_showsPutAssist(opp))
+                      const Padding(
+                        padding: EdgeInsets.only(top: 6),
+                        child: Text(
+                          'This PUT assist grade is the signal on this setup. Monitor PUT ASSIST is the runtime capability and can differ.',
+                          style: TextStyle(fontSize: 9, height: 1.3, color: PkTheme.muted),
+                        ),
+                      ),
                     if (_provenance(opp).isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: 4),
@@ -203,6 +211,11 @@ class DominantHeroCard extends ConsumerWidget {
   static String _compactNarrative(RankedOpportunity opp) {
     if (opp.whyNow.isEmpty) return '';
     return opp.whyNow.take(2).join(' · ');
+  }
+
+  static bool _showsPutAssist(RankedOpportunity opp) {
+    final grade = opp.putAssist?.putAssistGrade ?? opp.bearishOps?.putAssistGrade;
+    return grade != null && grade.trim().isNotEmpty;
   }
 
   static String _rvolText(RankedOpportunity opp) {
@@ -356,26 +369,54 @@ class _ContextChip extends StatelessWidget {
 }
 
 class _PriceBlock extends StatelessWidget {
-  const _PriceBlock({this.quote});
+  const _PriceBlock({this.quote, required this.opp});
 
   final SymbolQuote? quote;
+  final RankedOpportunity opp;
 
   @override
   Widget build(BuildContext context) {
-    final pct = quote?.changePercent;
-    final up = (pct ?? 0) >= 0;
+    final q = quote;
+    final move = sessionMoveLabel(
+      changePercent: q?.changePercent,
+      marketClosed: opp.marketClosed,
+      freshness: opp.sessionFreshnessLabel,
+      quoteStale: q != null && q.staleReported ? q.stale : null,
+    );
+    final up = (q?.changePercent ?? 0) >= 0;
+    final asOf = opp.priceAsOf?.trim();
+    final priceColor = q == null
+        ? PkTheme.muted
+        : (move.live ? (up ? PkTheme.green : PkTheme.red) : PkTheme.text);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
         Text(
-          formatPrice(quote?.price),
+          formatPrice(q?.price),
           style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.w700,
-            color: quote == null ? PkTheme.muted : (up ? PkTheme.green : PkTheme.red),
+            color: priceColor,
           ),
         ),
-        Text(formatPct(pct), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: up ? PkTheme.green : PkTheme.red)),
+        Text(
+          move.text,
+          textAlign: TextAlign.end,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: move.live ? (up ? PkTheme.green : PkTheme.red) : PkTheme.yellow,
+          ),
+        ),
+        if (asOf != null && asOf.isNotEmpty)
+          SizedBox(
+            width: 150,
+            child: Text(
+              move.lastSession ? 'Last session $asOf' : 'Last bar $asOf',
+              textAlign: TextAlign.end,
+              style: const TextStyle(fontSize: 9, height: 1.25, color: PkTheme.muted),
+            ),
+          ),
       ],
     );
   }

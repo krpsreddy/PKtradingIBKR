@@ -1,7 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../services/api/dio_client.dart';
 import 'app_config.dart';
 import 'backend_endpoint_resolver.dart';
 import 'backend_link_mode.dart';
@@ -164,7 +163,6 @@ class BackendConfigNotifier extends Notifier<BackendConfigState> {
       switching: false,
       lastError: state.lastError,
     );
-    ref.invalidate(dioProvider);
   }
 }
 

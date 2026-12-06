@@ -28,9 +28,18 @@ class _PositionCardState extends State<PositionCard> {
     final pct = position.unrealizedPnLPercent;
     final pnlColor = (pnl ?? 0) >= 0 ? PkTheme.green : PkTheme.red;
     final days = position.daysOpen ?? 0;
+    final simulated = position.recordKind == 'Simulated research';
+    final ibkr = position.recordKind == 'IBKR paper';
+    final accent = simulated ? PkTheme.orange : (ibkr ? PkTheme.green : PkTheme.border);
+    final source = _supplied(position.executionSource);
+    final orderId = _supplied(position.ibkrOrderId) ?? _supplied(position.brokerOrderId);
 
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(PkTheme.radius),
+        side: BorderSide(color: accent.withValues(alpha: simulated || ibkr ? 0.8 : 0.4), width: simulated || ibkr ? 1.4 : 1),
+      ),
       child: InkWell(
         onTap: () => Navigator.of(context).push(
           MaterialPageRoute<void>(
@@ -45,6 +54,8 @@ class _PositionCardState extends State<PositionCard> {
           children: [
             Row(
               children: [
+                Container(width: 4, height: 16, color: accent),
+                const SizedBox(width: 8),
                 Text(position.symbol, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
                 const Spacer(),
                 if (position.recordKind != null)
@@ -53,11 +64,19 @@ class _PositionCardState extends State<PositionCard> {
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w700,
-                      color: position.recordKind == 'Simulated research' ? PkTheme.orange : PkTheme.green,
+                      color: simulated ? PkTheme.orange : (ibkr ? PkTheme.green : PkTheme.muted),
                     ),
                   ),
               ],
             ),
+            if (simulated)
+              const Padding(
+                padding: EdgeInsets.only(top: 2),
+                child: Text(
+                  'Research fill. Not an IBKR order.',
+                  style: TextStyle(fontSize: 10, color: PkTheme.orange),
+                ),
+              ),
             Text(
               '${formatLifecycleLabel(position.orderStatus ?? position.status)} · ${formatRegimeLabel(position.regime)}',
               style: const TextStyle(fontSize: 10, color: PkTheme.muted),
@@ -99,9 +118,10 @@ class _PositionCardState extends State<PositionCard> {
             ),
             if (_expanded) ...[
               const SizedBox(height: 8),
-              _row('Source', formatLifecycleLabel(position.executionSource)),
-              _row('Order Status', formatLifecycleLabel(position.orderStatus)),
-              _row('Order Id', position.brokerOrderId ?? 'N/A'),
+              if (source != null) _row('Source', formatLifecycleLabel(source)),
+              if (position.orderStatus != null && position.orderStatus!.trim().isNotEmpty)
+                _row('Order Status', formatLifecycleLabel(position.orderStatus)),
+              if (orderId != null) _row('IBKR order', orderId),
               if (position.exitIbkrOrderId != null) ...[
                 _row('Exit Order', '${position.exitIbkrOrderId}'),
                 _row('Exit Status', formatLifecycleLabel(position.exitOrderLifecycle ?? position.exitOrderStatus)),
@@ -117,6 +137,12 @@ class _PositionCardState extends State<PositionCard> {
       ),
       ),
     );
+  }
+
+  static String? _supplied(String? raw) {
+    final value = raw?.trim();
+    if (value == null || value.isEmpty || value == 'N/A' || value == 'null') return null;
+    return value;
   }
 
   Widget _row(String k, String v) {

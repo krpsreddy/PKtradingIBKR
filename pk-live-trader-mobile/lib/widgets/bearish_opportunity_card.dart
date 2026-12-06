@@ -19,6 +19,11 @@ class BearishOpportunityCard extends ConsumerWidget {
     final isSelected = focus.opportunity?.symbol == opp.symbol;
     final pct = quote?.changePercent;
     final up = (pct ?? 0) >= 0;
+    final quoteStale = quote != null && quote.staleReported && quote.stale;
+    final moveColor = quoteStale ? PkTheme.yellow : (up ? PkTheme.green : PkTheme.red);
+    final moveText = quoteStale
+        ? (pct == null || pct == 0 ? 'Not live' : 'Not live ${formatPct(pct)}')
+        : formatPct(pct);
 
     return Card(
       margin: const EdgeInsets.only(bottom: 6),
@@ -80,8 +85,8 @@ class BearishOpportunityCard extends ConsumerWidget {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    Text(formatPrice(quote?.price), style: TextStyle(fontWeight: FontWeight.w700, color: up ? PkTheme.green : PkTheme.red)),
-                    Text(formatPct(pct), style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: up ? PkTheme.green : PkTheme.red)),
+                    Text(formatPrice(quote?.price), style: TextStyle(fontWeight: FontWeight.w700, color: quoteStale ? PkTheme.text : (up ? PkTheme.green : PkTheme.red))),
+                    Text(moveText, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: moveColor)),
                     _PutGradeBadge(grade: opp.putGrade),
                   ],
                 ),

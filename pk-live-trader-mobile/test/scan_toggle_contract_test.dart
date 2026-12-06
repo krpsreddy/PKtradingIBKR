@@ -33,6 +33,10 @@ void main() {
     expect(parsed.scanningEnabled, isFalse);
     expect(parsed.bearishAssistMode, 'LONG_ONLY');
     expect(parsed.putAssistEnabled, isFalse);
+    expect(parsed.reportedOnOff('scanningEnabled'), '—');
+    expect(parsed.reportedPutAssist(), '—');
+    expect(parsed.reportedOnOff('backgroundHydrationEnabled'), '—');
+    expect(parsed.backgroundHydrationEnabled, isFalse);
   });
 
   test('LONG_ONLY is off and LONG_PLUS_PUT_ASSIST is on', () {

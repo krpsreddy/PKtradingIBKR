@@ -84,4 +84,58 @@ void main() {
     );
     expect(excursionCaption('Avg favorable', 'R'), 'Avg favorable (R)');
   });
+
+  test('a closed session does not paint a flat move as live', () {
+    final closed = sessionMoveLabel(
+      changePercent: 0,
+      marketClosed: true,
+      freshness: 'STALE',
+    );
+    expect(closed.live, isFalse);
+    expect(closed.lastSession, isTrue);
+    expect(closed.text, 'Market closed');
+
+    final lastSession = sessionMoveLabel(
+      changePercent: 1.2,
+      marketClosed: null,
+      freshness: 'LAST_SESSION_CLOSE',
+    );
+    expect(lastSession.live, isFalse);
+    expect(lastSession.lastSession, isTrue);
+    expect(lastSession.text, 'Last session +1.20%');
+
+    final live = sessionMoveLabel(
+      changePercent: 0,
+      marketClosed: false,
+      freshness: 'CURRENT',
+    );
+    expect(live.live, isTrue);
+    expect(live.text, '0.00%');
+
+    final staleFlat = sessionMoveLabel(
+      changePercent: 0,
+      marketClosed: null,
+      freshness: 'STALE',
+    );
+    expect(staleFlat.live, isFalse);
+    expect(staleFlat.lastSession, isFalse);
+    expect(staleFlat.text, 'STALE');
+
+    final staleMove = sessionMoveLabel(
+      changePercent: -2.11,
+      marketClosed: null,
+      freshness: 'STALE',
+    );
+    expect(staleMove.live, isFalse);
+    expect(staleMove.text, 'STALE -2.11%');
+
+    final missing = sessionMoveLabel(
+      changePercent: 1,
+      marketClosed: null,
+      freshness: '',
+    );
+    expect(missing.live, isFalse);
+    expect(missing.lastSession, isFalse);
+    expect(missing.text, 'Not live +1.00%');
+  });
 }

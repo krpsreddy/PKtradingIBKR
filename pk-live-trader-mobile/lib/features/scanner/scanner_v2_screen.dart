@@ -43,7 +43,7 @@ class _ScannerV2ScreenState extends ConsumerState<ScannerV2Screen> {
     final sections = uniqueSections(view.status?.rows ?? const []);
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 48),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 96),
       children: [
         _Header(dotKind: view.dotKind, dotLabel: view.dotLabel),
         const SizedBox(height: 12),
@@ -729,56 +729,22 @@ class _ResultsTableState extends State<_ResultsTable> {
       widget.rows,
       regime: widget.regime,
     );
-    return Container(
-      decoration: BoxDecoration(
-        border: Border.all(color: PkTheme.border),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
-            child: Row(
-              children: [
-                const Expanded(flex: 3, child: Text('Symbol', style: _h)),
-                const Expanded(flex: 3, child: Text('Pattern', style: _h)),
-                const Expanded(
-                    flex: 2,
-                    child:
-                        Text('Score', style: _h, textAlign: TextAlign.right)),
-                const Expanded(
-                    flex: 2,
-                    child:
-                        Text('Entry', style: _h, textAlign: TextAlign.right)),
-                const Expanded(
-                    flex: 2,
-                    child: Text('Stop', style: _h, textAlign: TextAlign.right)),
-                const Expanded(
-                    flex: 2,
-                    child:
-                        Text('Target', style: _h, textAlign: TextAlign.right)),
-                if (widget.showGrok)
-                  const Expanded(flex: 3, child: Text('Grok news', style: _h)),
-              ],
-            ),
-          ),
-          for (final group in groups) ...[
-            const Divider(height: 1),
+    return Column(
+      children: [
+        for (final group in groups) ...[
             _GroupHeader(
               title: scannerSectionTitle(group.section),
               total: group.total,
             ),
             for (final row in group.visibleRows(
               showAll: _showAll.contains(group.section),
-            )) ...[
-              const Divider(height: 1),
+            ))
               _ResultRow(
                 row: row,
                 badge: scannerBuyBadge(row, regime: widget.regime),
                 showGrok: widget.showGrok,
                 onMore: () => widget.onMore(row),
               ),
-            ],
             if (group.total > kScannerGroupTopN)
               Align(
                 alignment: Alignment.centerLeft,
@@ -804,9 +770,8 @@ class _ResultsTableState extends State<_ResultsTable> {
                   ),
                 ),
               ),
-          ],
         ],
-      ),
+      ],
     );
   }
 }
@@ -847,10 +812,7 @@ class _GroupHeader extends StatelessWidget {
   }
 }
 
-const _h =
-    TextStyle(fontSize: 10, color: PkTheme.muted, fontWeight: FontWeight.w700);
-
-class _ResultRow extends StatelessWidget {
+class _ResultRow extends StatefulWidget {
   const _ResultRow({
     required this.row,
     required this.onMore,
@@ -864,106 +826,109 @@ class _ResultRow extends StatelessWidget {
   final bool showGrok;
 
   @override
+  State<_ResultRow> createState() => _ResultRowState();
+}
+
+class _ResultRowState extends State<_ResultRow> {
+  bool _open = false;
+
+  @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onMore,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(8, 8, 4, 8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  flex: 3,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        row.symbol,
-                        style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            color: PkTheme.text),
+    final row = widget.row;
+    final pattern = (row.pattern ?? '—').replaceAll('_', ' ');
+    final status = scannerRowStatusLine(row);
+    return Card(
+      margin: const EdgeInsets.only(bottom: 6),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: () => setState(() => _open = !_open),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Text(
+                    row.symbol,
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: PkTheme.text),
+                  ),
+                  const SizedBox(width: 8),
+                  if (row.section != null)
+                    Expanded(
+                      child: Text(
+                        row.section!,
+                        style: const TextStyle(fontSize: 10, color: PkTheme.muted),
                       ),
-                      if (badge != null) ...[
-                        const SizedBox(height: 3),
-                        _BuyBadge(badge: badge!),
-                      ],
-                      if (scannerRowStatusLine(row) != null) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          scannerRowStatusLine(row)!,
-                          style: const TextStyle(
-                              fontSize: 9, color: PkTheme.muted),
-                        ),
-                      ],
-                      if (row.section != null)
-                        Text(row.section!,
-                            style: const TextStyle(
-                                fontSize: 9, color: PkTheme.muted)),
-                    ],
+                    )
+                  else
+                    const Spacer(),
+                  Text(
+                    formatScannerValue(row.score),
+                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: PkTheme.text),
                   ),
-                ),
-                Expanded(
-                  flex: 3,
-                  child: Text(
-                    (row.pattern ?? '—').replaceAll('_', ' '),
-                    style: const TextStyle(fontSize: 11, height: 1.25, color: PkTheme.text),
-                  ),
-                ),
-                Expanded(
-                  flex: 2,
-                  child: Text(formatScannerValue(row.score),
-                      style: _num, textAlign: TextAlign.right),
-                ),
-                Expanded(
-                  flex: 2,
-                  child: Text(formatScannerValue(row.entry),
-                      style: _num, textAlign: TextAlign.right),
-                ),
-                Expanded(
-                  flex: 2,
-                  child: Text(formatScannerValue(row.stop),
-                      style: _num, textAlign: TextAlign.right),
-                ),
-                Expanded(
-                  flex: 2,
-                  child: Text(formatScannerValue(row.target),
-                      style: _num, textAlign: TextAlign.right),
-                ),
-                if (showGrok)
-                  Expanded(
-                    flex: 3,
-                    child: _GrokBadge(
-                      label: row.grokNewsLabel,
-                      verified: row.grokNewsVerified,
-                    ),
-                  ),
-              ],
-            ),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton(
-                onPressed: onMore,
-                style: TextButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                ),
-                child: const Text('View More', style: TextStyle(fontSize: 12)),
+                ],
               ),
-            ),
-          ],
+              const SizedBox(height: 4),
+              if (status != null)
+                Text(status, style: const TextStyle(fontSize: 12, height: 1.25, color: PkTheme.text)),
+              Text(pattern, style: const TextStyle(fontSize: 11, height: 1.25, color: PkTheme.muted)),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 14,
+                runSpacing: 4,
+                children: [
+                  _level('Entry', row.entry),
+                  _level('Stop', row.stop),
+                  _level('Target', row.target),
+                ],
+              ),
+              if (widget.badge != null) ...[
+                const SizedBox(height: 6),
+                _BuyBadge(badge: widget.badge!),
+              ],
+              if (_open) ...[
+                if (widget.showGrok) ...[
+                  const SizedBox(height: 6),
+                  _GrokBadge(label: row.grokNewsLabel, verified: row.grokNewsVerified),
+                ],
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    onPressed: widget.onMore,
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                    ),
+                    child: const Text('Full detail', style: TextStyle(fontSize: 12)),
+                  ),
+                ),
+              ] else
+                const Padding(
+                  padding: EdgeInsets.only(top: 4),
+                  child: Text('Tap for detail', style: TextStyle(fontSize: 10, color: PkTheme.muted)),
+                ),
+            ],
+          ),
         ),
       ),
     );
   }
-}
 
-const _num = TextStyle(
-    fontSize: 11,
-    color: PkTheme.text,
-    fontFeatures: [FontFeature.tabularFigures()]);
+  Widget _level(String label, dynamic value) {
+    return Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(text: '$label ', style: const TextStyle(fontSize: 10, color: PkTheme.muted)),
+          TextSpan(
+            text: formatScannerValue(value),
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: PkTheme.text),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 class _SettingsSection extends ConsumerWidget {
   const _SettingsSection({

@@ -11,6 +11,62 @@ String formatPct(double? pct) {
   return '$sign${pct.toStringAsFixed(2)}%';
 }
 
+/// How a quote move should be labeled.
+/// Only CURRENT or LIVE freshness is colored as a market move.
+class SessionMoveLabel {
+  const SessionMoveLabel({
+    required this.live,
+    required this.lastSession,
+    required this.text,
+  });
+
+  final bool live;
+  final bool lastSession;
+  final String text;
+}
+
+SessionMoveLabel sessionMoveLabel({
+  required double? changePercent,
+  required bool? marketClosed,
+  required String freshness,
+  bool? quoteStale,
+}) {
+  final label = freshness.trim().toUpperCase();
+  final lastSession = marketClosed == true ||
+      label == 'LAST_SESSION_CLOSE' ||
+      label == 'MARKET_CLOSED';
+  final liveFresh = (label == 'CURRENT' || label == 'LIVE') &&
+      quoteStale != true &&
+      !lastSession;
+  if (liveFresh) {
+    return SessionMoveLabel(live: true, lastSession: false, text: formatPct(changePercent));
+  }
+  if (lastSession) {
+    if (changePercent == null || changePercent == 0) {
+      final text = label == 'LAST_SESSION_CLOSE' ? 'Last session' : 'Market closed';
+      return SessionMoveLabel(live: false, lastSession: true, text: text);
+    }
+    return SessionMoveLabel(
+      live: false,
+      lastSession: true,
+      text: 'Last session ${formatPct(changePercent)}',
+    );
+  }
+  if (changePercent == null || changePercent == 0) {
+    return SessionMoveLabel(
+      live: false,
+      lastSession: false,
+      text: label.isEmpty || label == 'CURRENT' || label == 'LIVE' ? 'Not live' : label,
+    );
+  }
+  final prefix = label.isEmpty || label == 'CURRENT' || label == 'LIVE' ? 'Not live' : label;
+  return SessionMoveLabel(
+    live: false,
+    lastSession: false,
+    text: '$prefix ${formatPct(changePercent)}',
+  );
+}
+
 String formatR(num? v) {
   if (v == null) return '—';
   return v.toStringAsFixed(3);

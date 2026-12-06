@@ -27,22 +27,21 @@ class RuntimeControlsPanel extends ConsumerWidget {
           runSpacing: 6,
           children: [
             _Chip(
-              label: 'TELEGRAM ${rt.telegramEnabled ? 'ON' : 'OFF'}',
-              on: rt.telegramEnabled,
+              label: 'TELEGRAM ${rt.reportedOnOff('telegramEnabled')}',
+              on: rt.reportedBool('telegramEnabled') == true,
               color: PkTheme.blue,
               onTap: repo.toggleTelegram,
             ),
             _Chip(
-              label: rt.backgroundHydrationEnabled
-                  ? 'HYDRATE ON${rt.backgroundHydrationPending > 0 ? ' (${rt.backgroundHydrationPending})' : ''}'
-                  : 'HYDRATE OFF',
-              on: rt.backgroundHydrationEnabled,
+              label: 'HYDRATE ${rt.reportedOnOff('backgroundHydrationEnabled')}'
+                  '${(rt.reportedBool('backgroundHydrationEnabled') == true && rt.backgroundHydrationPending > 0) ? ' (${rt.backgroundHydrationPending})' : ''}',
+              on: rt.reportedBool('backgroundHydrationEnabled') == true,
               color: PkTheme.blue,
               onTap: repo.toggleBackgroundHydration,
             ),
             _Chip(
-              label: rt.putAssistEnabled ? 'PUT ASSIST ON' : 'PUT ASSIST OFF',
-              on: rt.putAssistEnabled,
+              label: 'PUT ASSIST ${rt.reportedPutAssist()}',
+              on: rt.reportedPutAssist() == 'ON',
               color: PkTheme.red,
               onTap: repo.togglePutAssist,
             ),

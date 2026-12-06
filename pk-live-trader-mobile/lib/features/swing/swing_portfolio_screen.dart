@@ -15,7 +15,7 @@ class SwingPortfolioScreen extends ConsumerWidget {
     return RefreshIndicator(
       onRefresh: () => ref.read(swingPortfolioProvider.notifier).rebuild(),
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 48),
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
         physics: const AlwaysScrollableScrollPhysics(),
         children: [
           Row(
@@ -51,7 +51,12 @@ class SwingPortfolioScreen extends ConsumerWidget {
             ...state.snapshot!.positions.map(_positionCard),
             if (state.snapshot!.sectorExposurePct.isNotEmpty) ...[
               const SizedBox(height: 12),
-              const Text('Sector Exposure', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: PkTheme.muted)),
+              const Text('Sector allocation', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: PkTheme.muted)),
+              const SizedBox(height: 2),
+              const Text(
+                'Share of the invested research slice.',
+                style: TextStyle(fontSize: 10, color: PkTheme.muted),
+              ),
               const SizedBox(height: 6),
               ...state.snapshot!.sectorExposurePct.entries.map(
                 (e) => Text(
@@ -77,6 +82,11 @@ class SwingPortfolioScreen extends ConsumerWidget {
             Text(
               'Portfolio Risk: ${s.riskScore} · ${s.riskLevel}',
               style: const TextStyle(fontWeight: FontWeight.w700, color: PkTheme.text),
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              'Research book only. Portfolio Risk is the model score. Sector allocation is that model\'s share of the invested slice, not a live account.',
+              style: TextStyle(color: PkTheme.yellow, fontSize: 11, height: 1.3),
             ),
             Text('Cash allocation: ${s.cashPct.toStringAsFixed(0)}%', style: const TextStyle(color: PkTheme.muted, fontSize: 12)),
             Text('Positions: ${s.positions.length}', style: const TextStyle(color: PkTheme.muted, fontSize: 12)),

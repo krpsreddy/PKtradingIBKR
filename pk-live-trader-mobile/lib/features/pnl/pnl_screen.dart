@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/pk_theme.dart';
 import '../../core/util/formatters.dart';
+import '../../models/live_trader_snapshot.dart';
 import '../../services/polling/live_trader_repository.dart';
 import '../../services/polling/monitor_repository.dart';
 
@@ -15,7 +16,9 @@ class PnlScreen extends ConsumerWidget {
     final analytics =
         ref.watch(liveTerminalProvider).analytics ?? ref.watch(monitorProvider).analytics;
     final quotes = ref.watch(liveTerminalProvider).quotes;
+    final paper = ref.watch(liveTerminalProvider).snapshot?.paperStatus;
     final positions = ref.watch(liveTerminalProvider).snapshot?.activePositions ?? [];
+    final marksConfirmed = _ibkrMarksConfirmed(paper);
 
     double liveUnrealized = 0;
     for (final p in positions) {
@@ -30,7 +33,7 @@ class PnlScreen extends ConsumerWidget {
     return RefreshIndicator(
       onRefresh: () => ref.read(liveTerminalProvider.notifier).refreshNow(),
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(PkTheme.screenPad, PkTheme.screenPad, PkTheme.screenPad, 48),
+        padding: const EdgeInsets.fromLTRB(PkTheme.screenPad, PkTheme.screenPad, PkTheme.screenPad, 96),
         physics: const AlwaysScrollableScrollPhysics(),
         children: [
         const Text('LIVE P&L', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: PkTheme.muted, letterSpacing: 1.2)),
@@ -38,7 +41,7 @@ class PnlScreen extends ConsumerWidget {
         _Pair(
           _PnlCell('Unrealized ΣR', _money(pnl?.unrealizedSumR, pnl?.snapshotStatus, (n) => formatR(n))),
           _PnlCell(
-            'Live unrealized \$',
+            marksConfirmed ? 'Live unrealized \$' : 'Unrealized \$',
             _money(
               pnl?.snapshotStatus == 'UNAVAILABLE' ? null : liveUnrealized,
               pnl?.snapshotStatus,
@@ -67,11 +70,11 @@ class PnlScreen extends ConsumerWidget {
           _PnlCell('Avg MFE R', formatR(analytics?.avgMfeR)),
           _PnlCell('Avg MAE R', formatR(analytics?.avgMaeR)),
         ),
-        const Padding(
-          padding: EdgeInsets.only(top: 12),
+        Padding(
+          padding: const EdgeInsets.only(top: 12),
           child: Text(
-            'Paper execution uses internal simulation with live IBKR marks.',
-            style: TextStyle(fontSize: 10, color: PkTheme.muted),
+            _markSourceNote(paper),
+            style: const TextStyle(fontSize: 10, height: 1.3, color: PkTheme.muted),
           ),
         ),
         ],
@@ -81,6 +84,21 @@ class PnlScreen extends ConsumerWidget {
 }
 
 String _count(int? value) => value == null ? '—' : '$value';
+
+bool _ibkrMarksConfirmed(PaperStatus? paper) {
+  if (paper == null) return false;
+  return paper.ibkrConnected &&
+      paper.safetyAllowed &&
+      !paper.simulatedFillsOnly &&
+      paper.mode.toUpperCase().contains('PAPER');
+}
+
+String _markSourceNote(PaperStatus? paper) {
+  if (_ibkrMarksConfirmed(paper)) {
+    return 'Marks can follow the connected IBKR paper session.';
+  }
+  return 'IBKR mark source is not confirmed. Figures stay as the snapshot sent them.';
+}
 
 String _wrappedLabel(String label) {
   final split = label.indexOf(' (');

@@ -48,10 +48,10 @@ class PaperExecutionStatusCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 8),
-          _ModeBanner(simulatedFillsOnly: r.simulatedFillsOnly),
+          _ModeBanner(simulatedFillsOnly: r.simulatedFillsOnly, ready: ready),
           const SizedBox(height: 8),
           _InfoRow('Paper mode', r.paperEnabled ? 'enabled' : 'disabled'),
-          _InfoRow('Auto exec profile', r.paperEnabled ? 'ON' : 'OFF'),
+          _InfoRow('Paper profile', r.paperEnabled ? 'enabled' : 'disabled'),
           if (!ready) ...[
             const SizedBox(height: 8),
             const Text('Blocking reasons', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: PkTheme.muted)),
@@ -110,9 +110,10 @@ class PaperExecutionStatusCard extends StatelessWidget {
 }
 
 class _ModeBanner extends StatelessWidget {
-  const _ModeBanner({required this.simulatedFillsOnly});
+  const _ModeBanner({required this.simulatedFillsOnly, required this.ready});
 
   final bool simulatedFillsOnly;
+  final bool ready;
 
   @override
   Widget build(BuildContext context) {
@@ -132,6 +133,28 @@ class _ModeBanner extends StatelessWidget {
             SizedBox(height: 4),
             Text(
               'Trades are tracked internally and will NOT appear in IBKR.',
+              style: TextStyle(fontSize: 10, color: PkTheme.muted),
+            ),
+          ],
+        ),
+      );
+    }
+    if (!ready) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: PkTheme.red.withValues(alpha: 0.1),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: PkTheme.red.withValues(alpha: 0.35)),
+        ),
+        child: const Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('ORDERS ARE NOT BEING SENT', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: PkTheme.red)),
+            SizedBox(height: 4),
+            Text(
+              'A paper policy label is not permission to route while execution is blocked.',
               style: TextStyle(fontSize: 10, color: PkTheme.muted),
             ),
           ],

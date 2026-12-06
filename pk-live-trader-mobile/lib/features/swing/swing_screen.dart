@@ -215,6 +215,18 @@ class _SwingScreenState extends ConsumerState<SwingScreen> with TickerProviderSt
       };
 }
 
+class _ResearchNote extends StatelessWidget {
+  const _ResearchNote();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Text(
+      'Research only. Grades and actions here are not orders.',
+      style: TextStyle(fontSize: 11, height: 1.3, color: PkTheme.yellow),
+    );
+  }
+}
+
 class _SwingBestTab extends StatelessWidget {
   const _SwingBestTab({
     required this.entries,
@@ -231,9 +243,11 @@ class _SwingBestTab extends StatelessWidget {
     return RefreshIndicator(
       onRefresh: onRefresh,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 48),
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
         physics: const AlwaysScrollableScrollPhysics(),
         children: [
+          const _ResearchNote(),
+          const SizedBox(height: 8),
           const Text(
             "TODAY'S BEST ENTRIES",
             style: TextStyle(
@@ -289,9 +303,11 @@ class _SwingDirectionTab extends StatelessWidget {
     return RefreshIndicator(
       onRefresh: onRefresh,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 48),
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
         physics: const AlwaysScrollableScrollPhysics(),
         children: [
+          const _ResearchNote(),
+          const SizedBox(height: 8),
           SwingCollapsibleSections(
             sections: sections,
             defaultExpanded: defaultExpanded,

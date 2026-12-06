@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/pk_theme.dart';
 import '../../models/broker_profile.dart';
-import '../../models/live_trader_snapshot.dart';
 import '../../models/runtime_controls.dart';
 import '../../models/trading_readiness.dart';
 import '../../services/polling/broker_repository.dart';
@@ -39,23 +38,52 @@ class MonitorScreen extends ConsumerWidget {
     final ops = mon.ops;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 48),
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
       children: [
-        _MonitorStrip(runtime: rt, brokerConnected: broker?.connected, paper: paper),
+        const _SectionTitle('Runtime'),
+        const SizedBox(height: 6),
+        _RuntimeBoard(runtime: rt),
+        const SizedBox(height: 16),
+        const _SectionTitle('Broker connectivity'),
+        const SizedBox(height: 4),
+        const Text(
+          'Broker profile is the IBKR connection. It is separate from execution mode.',
+          style: TextStyle(fontSize: 11, height: 1.3, color: PkTheme.muted),
+        ),
         const SizedBox(height: 8),
         const BackendConnectionPanel(),
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
+        const BrokerStatusPanel(),
+        const SizedBox(height: 16),
+        const _SectionTitle('Execution eligibility'),
+        const SizedBox(height: 6),
+        _InfoRow('Execution mode', rt?.reportedText('executionMode') ?? '—'),
+        _InfoRow('Broker profile', broker?.mode ?? '—'),
+        _InfoRow('Broker link', broker == null ? '—' : (broker.connected ? 'Connected' : 'Offline')),
+        const SizedBox(height: 8),
+        ExecutionModeBanner(paperStatus: paper),
+        if (paper?.safetyReason != null && paper!.safetyReason!.trim().isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text(
+            'Blocked because: ${paper.safetyReason}',
+            style: const TextStyle(fontSize: 12, height: 1.3, color: PkTheme.red),
+          ),
+        ],
+        const SizedBox(height: 16),
+        const _SectionTitle('Safety controls'),
+        const SizedBox(height: 4),
+        const Text(
+          'These switches send runtime updates. The states above are the last payload.',
+          style: TextStyle(fontSize: 11, height: 1.3, color: PkTheme.muted),
+        ),
+        const SizedBox(height: 8),
+        const RuntimeControlsPanel(),
+        const SizedBox(height: 16),
         TradingReadinessCard(
           readiness: readiness,
           loading: mon.loading && readiness == null,
           error: mon.error != null && readiness == null ? mon.error : null,
         ),
-        const SizedBox(height: 12),
-        const BrokerStatusPanel(),
-        const SizedBox(height: 12),
-        const RuntimeControlsPanel(),
-        const SizedBox(height: 12),
-        ExecutionModeBanner(paperStatus: paper),
         const SizedBox(height: 12),
         const Text('PAPER EXECUTION STATUS', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: PkTheme.muted, letterSpacing: 1.2)),
         const SizedBox(height: 8),
@@ -166,41 +194,91 @@ class MonitorScreen extends ConsumerWidget {
   }
 }
 
-class _MonitorStrip extends StatelessWidget {
-  const _MonitorStrip({
-    required this.runtime,
-    required this.brokerConnected,
-    required this.paper,
-  });
+class _SectionTitle extends StatelessWidget {
+  const _SectionTitle(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      text.toUpperCase(),
+      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: PkTheme.muted, letterSpacing: 1.2),
+    );
+  }
+}
+
+class _RuntimeBoard extends StatelessWidget {
+  const _RuntimeBoard({required this.runtime});
 
   final RuntimeControls? runtime;
-  final bool? brokerConnected;
-  final PaperStatus? paper;
 
   @override
   Widget build(BuildContext context) {
     final rt = runtime;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(PkTheme.cardPad),
-        child: Wrap(
-          spacing: 12,
-          runSpacing: 4,
+    if (rt == null) {
+      return const Text('Runtime payload not loaded', style: TextStyle(fontSize: 12, color: PkTheme.muted));
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
           children: [
-            _bit('Mode', rt?.executionMode ?? '—'),
-            _bit('IBKR', brokerConnected == null ? '—' : (brokerConnected! ? 'connected' : 'off')),
-            _bit('Paper', paper == null ? '—' : (paper!.safetyAllowed ? 'safe' : 'blocked')),
-            _bit('AUTO', rt == null ? '—' : (rt.autoExecutionEnabled ? 'ON' : 'OFF')),
-            _bit('Kill', rt == null ? '—' : (rt.killSwitchActive ? 'ON' : 'OFF')),
-            _bit('Telegram', rt == null ? '—' : (rt.telegramEnabled ? 'ON' : 'OFF')),
+            _Flag('SCAN', rt.reportedOnOff('scanningEnabled'), PkTheme.green),
+            _Flag('AUTO', rt.reportedOnOff('autoExecutionEnabled'), PkTheme.orange),
+            _Flag('Telegram', rt.reportedOnOff('telegramEnabled'), PkTheme.blue),
+            _Flag('Kill', rt.reportedOnOff('killSwitchActive'), PkTheme.red),
+            _Flag('Hydrate', rt.reportedOnOff('backgroundHydrationEnabled'), PkTheme.blue),
+            _Flag('PUT ASSIST', rt.reportedPutAssist(), PkTheme.red),
           ],
         ),
-      ),
+        const SizedBox(height: 8),
+        Text(
+          'Execution mode ${rt.reportedText('executionMode')} · Bearish assist ${rt.reportedText('bearishAssistMode')}',
+          style: const TextStyle(fontSize: 11, height: 1.3, color: PkTheme.muted),
+        ),
+        const SizedBox(height: 4),
+        const Text(
+          'PUT ASSIST here is the runtime capability. A signal grade on Intraday is a separate assessment.',
+          style: TextStyle(fontSize: 11, height: 1.3, color: PkTheme.muted),
+        ),
+      ],
     );
   }
+}
 
-  Widget _bit(String label, String value) {
-    return Text('$label $value', style: const TextStyle(fontSize: 11, color: PkTheme.muted));
+class _Flag extends StatelessWidget {
+  const _Flag(this.name, this.value, this.onColor);
+
+  final String name;
+  final String value;
+  final Color onColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = switch (value) {
+      'ON' => onColor,
+      'OFF' => PkTheme.muted,
+      '—' => PkTheme.yellow,
+      _ => PkTheme.yellow,
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      decoration: BoxDecoration(
+        color: PkTheme.panel,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: color.withValues(alpha: 0.7)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(name, style: const TextStyle(fontSize: 9, color: PkTheme.muted, fontWeight: FontWeight.w700)),
+          Text(value, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: color)),
+        ],
+      ),
+    );
   }
 }
 
