@@ -151,7 +151,17 @@ public final class IntelligenceSnapshotDtos {
             String riskLabel,
             List<String> whyNow,
             String windowLabel,
-            String rvolLabel
+            String rvolLabel,
+            String priceAsOf,
+            String priceSource,
+            Double evaluationPrice,
+            Double rvol,
+            String rvolStatus,
+            String dataFreshness,
+            String quoteFreshness,
+            Double vwap,
+            String vwapStatus,
+            String vwapReason
     ) {}
 
     public record ScannerSnapshotDto(

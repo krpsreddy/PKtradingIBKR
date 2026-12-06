@@ -5,7 +5,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tradingbot.analytics.storage.AnalyticsVersionService;
 import com.tradingbot.analytics.storage.entity.EvaluatedSignalSnapshotEntity;
 import com.tradingbot.analytics.storage.repository.EvaluatedSignalSnapshotRepository;
+import com.tradingbot.historical.CandleHistoryService;
 import com.tradingbot.intelligence.snapshot.dto.IntelligenceSnapshotDtos.*;
+import com.tradingbot.models.Candle;
+import com.tradingbot.scanner.session.ScannerBar;
+import com.tradingbot.scanner.session.ScannerProvenance;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -13,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -32,6 +37,7 @@ public class IntelligenceSnapshotService {
     private final AnalyticsVersionService versionService;
     private final IntelligenceScoringEngine scoringEngine;
     private final ObjectMapper objectMapper;
+    private final CandleHistoryService candleHistoryService;
 
     public LiveRegimeSnapshotDto liveRegime(String symbol, Integer lookbackDays) {
         String sym = symbol.toUpperCase(Locale.US);
@@ -257,12 +263,38 @@ public class IntelligenceSnapshotService {
                 : "—";
         String risk = card != null ? card.continuationRisk() : ("LATE_STAGE_EXHAUSTION".equals(opportunityType) ? "HIGH" : "LOW");
         String window = card != null ? card.windowLabel() : "—";
-        String rvol = card != null ? card.rvolLabel() : "—";
+        String rvolLabel = card != null ? card.rvolLabel() : "—";
+        ScannerProvenance.Facts facts = marketFacts(sym);
 
         return new ScannerOpportunityDto(
                 sym, opportunityType, traderAction, tone, badge, conviction,
                 expansion, persistence, triggerIntegrity, institutional, exhaustion, executionQuality,
-                entryZone, risk, whyNow.stream().limit(4).toList(), window, rvol
+                entryZone, risk, whyNow.stream().limit(4).toList(), window, rvolLabel,
+                facts.priceAsOf(), facts.priceSource(), facts.evaluationPrice(),
+                facts.rvol(), facts.rvolStatus(), facts.dataFreshness(), facts.quoteFreshness(),
+                facts.vwap(), facts.vwapStatus(), facts.vwapReason()
+        );
+    }
+
+    /**
+     * Read-only candle facts. The display RVOL label is not turned into a number.
+     * Quote freshness stays MISSING here because this path does not subscribe to IBKR.
+     */
+    private ScannerProvenance.Facts marketFacts(String symbol) {
+        ZonedDateTime now = ZonedDateTime.now(ET);
+        List<ScannerBar> bars = candleHistoryService.loadSessionCandles(symbol).stream()
+                .map(IntelligenceSnapshotService::toBar)
+                .toList();
+        return ScannerProvenance.assess(bars, null, now);
+    }
+
+    private static ScannerBar toBar(Candle candle) {
+        return new ScannerBar(
+                candle.getOpenTime(),
+                candle.getHigh().doubleValue(),
+                candle.getLow().doubleValue(),
+                candle.getClose().doubleValue(),
+                candle.getVolume()
         );
     }
 
