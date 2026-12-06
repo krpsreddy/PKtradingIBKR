@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/config/scanner_ui_config.dart';
 import '../../core/config/scanner_ui_settings.dart';
 import '../../core/theme/pk_theme.dart';
+import '../../core/util/list_padding.dart';
 import '../../models/scanner_v2_models.dart';
 import 'scanner_v2_controller.dart';
 
@@ -43,7 +44,7 @@ class _ScannerV2ScreenState extends ConsumerState<ScannerV2Screen> {
     final sections = uniqueSections(view.status?.rows ?? const []);
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 96),
+      padding: screenListPadding(context, top: 8),
       children: [
         _Header(dotKind: view.dotKind, dotLabel: view.dotLabel),
         const SizedBox(height: 12),

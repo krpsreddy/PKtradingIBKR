@@ -8,6 +8,10 @@ class SwingValidationSummary {
     this.openTrades = 0,
     this.completedTrades = 0,
     this.signalsEvaluated = 0,
+    this.accuracyDefined,
+    this.accuracyDenominator,
+    this.unresolvedSignals,
+    this.excludedSignals,
   });
 
   final int lookbackDays;
@@ -18,6 +22,17 @@ class SwingValidationSummary {
   final int openTrades;
   final int completedTrades;
   final int signalsEvaluated;
+  final bool? accuracyDefined;
+  final int? accuracyDenominator;
+  final int? unresolvedSignals;
+  final int? excludedSignals;
+
+  String get accuracyText => accuracyRateText(
+        accuracyDefined: accuracyDefined,
+        accuracyDenominator: accuracyDenominator,
+        rate: overallWinRate,
+        resolvedFallback: completedTrades,
+      );
 
   factory SwingValidationSummary.fromJson(Map<String, dynamic> json) {
     return SwingValidationSummary(
@@ -29,8 +44,41 @@ class SwingValidationSummary {
       openTrades: (json['openTrades'] as num?)?.toInt() ?? 0,
       completedTrades: (json['completedTrades'] as num?)?.toInt() ?? 0,
       signalsEvaluated: (json['signalsEvaluated'] as num?)?.toInt() ?? 0,
+      accuracyDefined: json['accuracyDefined'] as bool?,
+      accuracyDenominator: (json['accuracyDenominator'] as num?)?.toInt(),
+      unresolvedSignals: (json['unresolvedSignals'] as num?)?.toInt(),
+      excludedSignals: (json['excludedSignals'] as num?)?.toInt(),
     );
   }
+}
+
+/// A rate is shown only when a real denominator exists. Undefined is not 0%.
+String accuracyRateText({
+  required bool? accuracyDefined,
+  required int? accuracyDenominator,
+  required double rate,
+  required int resolvedFallback,
+}) {
+  if (accuracyDefined == false) return 'Undefined';
+  if (accuracyDefined == true) {
+    if (accuracyDenominator != null && accuracyDenominator > 0) {
+      return '${rate.toStringAsFixed(0)}%';
+    }
+    return 'Undefined';
+  }
+  final denom = accuracyDenominator ?? resolvedFallback;
+  if (denom > 0) return '${rate.toStringAsFixed(0)}%';
+  return 'Undefined';
+}
+
+String countOrDash(int? value) => value == null ? '—' : '$value';
+
+/// LONG and SHORT stay separate. Other buckets stay unlabeled as a side.
+String accuracyClassLabel(String bucket) {
+  final name = bucket.toUpperCase();
+  if (name.contains('SHORT') || name.contains('PUT')) return 'SHORT';
+  if (name.contains('LONG') || name.contains('BUY')) return 'LONG';
+  return 'OTHER';
 }
 
 class SwingBucketStats {
@@ -40,6 +88,10 @@ class SwingBucketStats {
     this.successes = 0,
     this.winRate = 0,
     this.averageReturn = 0,
+    this.accuracyDefined,
+    this.accuracyDenominator,
+    this.unresolvedSignals,
+    this.excludedSignals,
   });
 
   final String bucket;
@@ -47,6 +99,19 @@ class SwingBucketStats {
   final int successes;
   final double winRate;
   final double averageReturn;
+  final bool? accuracyDefined;
+  final int? accuracyDenominator;
+  final int? unresolvedSignals;
+  final int? excludedSignals;
+
+  String get side => accuracyClassLabel(bucket);
+
+  String get accuracyText => accuracyRateText(
+        accuracyDefined: accuracyDefined,
+        accuracyDenominator: accuracyDenominator,
+        rate: winRate,
+        resolvedFallback: predictions,
+      );
 
   factory SwingBucketStats.fromJson(Map<String, dynamic> json) {
     return SwingBucketStats(
@@ -55,6 +120,10 @@ class SwingBucketStats {
       successes: (json['successes'] as num?)?.toInt() ?? 0,
       winRate: (json['winRate'] as num?)?.toDouble() ?? 0,
       averageReturn: (json['averageReturn'] as num?)?.toDouble() ?? 0,
+      accuracyDefined: json['accuracyDefined'] as bool?,
+      accuracyDenominator: (json['accuracyDenominator'] as num?)?.toInt(),
+      unresolvedSignals: (json['unresolvedSignals'] as num?)?.toInt(),
+      excludedSignals: (json['excludedSignals'] as num?)?.toInt(),
     );
   }
 }

@@ -54,6 +54,22 @@ class LiveTraderApi {
     return RuntimeControls.fromJson(r.data ?? {});
   }
 
+  /// Execution only. Body is exactly {"enabled": true|false}.
+  Future<Map<String, dynamic>> putExecutionEnabled(bool enabled) async {
+    try {
+      final r = await _dio.put<Map<String, dynamic>>(
+        '/api/live-trader/runtime/execution',
+        data: {'enabled': enabled},
+      );
+      return r.data ?? {};
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 409) {
+        throw ExecutionUpdateException(executionGuardReason(e.response?.data));
+      }
+      rethrow;
+    }
+  }
+
   /// SCAN only. Does not send execution, auto, or Telegram fields.
   Future<Map<String, dynamic>> putScanningEnabled(bool enabled) async {
     try {
@@ -110,6 +126,37 @@ class LiveTraderApi {
 final liveTraderApiProvider = Provider<LiveTraderApi>(
   (ref) => LiveTraderApi(ref.watch(dioProvider)),
 );
+
+class ExecutionUpdateException implements Exception {
+  ExecutionUpdateException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+/// Reads the guard text from a 409 body. A generic status word is not a reason.
+String executionGuardReason(Object? data) {
+  if (data is String && data.trim().isNotEmpty) return data.trim();
+  if (data is Map) {
+    for (final key in ['message', 'reason', 'safetyReason', 'detail']) {
+      final value = data[key];
+      if (value is String && value.trim().isNotEmpty) return value.trim();
+    }
+    final safety = data['safety'];
+    if (safety is Map) {
+      final reason = safety['reason'];
+      if (reason is String && reason.trim().isNotEmpty) return reason.trim();
+    }
+    final error = data['error'];
+    if (error is String) {
+      final text = error.trim();
+      if (text.isNotEmpty && text.toLowerCase() != 'conflict') return text;
+    }
+  }
+  return 'Execution stayed off.';
+}
 
 class ScanningUpdateException implements Exception {
   ScanningUpdateException(this.message, {this.killSwitch = false});

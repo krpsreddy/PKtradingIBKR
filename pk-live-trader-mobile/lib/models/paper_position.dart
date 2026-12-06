@@ -36,6 +36,9 @@ class PaperPosition {
     this.exitOrderType,
     this.exitLimitPrice,
     this.exitOrderLifecycle,
+    this.markSource,
+    this.markAsOfEpochMs,
+    this.markFreshness,
   });
 
   final int id;
@@ -74,6 +77,9 @@ class PaperPosition {
   final String? exitOrderType;
   final double? exitLimitPrice;
   final String? exitOrderLifecycle;
+  final String? markSource;
+  final int? markAsOfEpochMs;
+  final String? markFreshness;
 
   /// Display entry uses fill when available (Phase 233 audit).
   double? get avgEntry => fillPrice ?? entryPrice;
@@ -133,6 +139,9 @@ class PaperPosition {
         exitOrderType: j['exitOrderType'] as String?,
         exitLimitPrice: (j['exitLimitPrice'] as num?)?.toDouble(),
         exitOrderLifecycle: j['exitOrderLifecycle'] as String?,
+        markSource: j['markSource'] as String?,
+        markAsOfEpochMs: (j['markAsOfEpochMs'] as num?)?.toInt(),
+        markFreshness: j['markFreshness'] as String?,
       );
 
   static int? _instantMs(Map<String, dynamic> j, String primary, String fallback) {

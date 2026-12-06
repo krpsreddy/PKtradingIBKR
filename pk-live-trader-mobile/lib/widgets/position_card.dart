@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/theme/pk_theme.dart';
 import '../core/util/formatters.dart';
 import '../features/positions/position_detail_screen.dart';
+import '../models/mark_provenance.dart';
 import '../models/paper_position.dart';
 
 class PositionCard extends StatefulWidget {
@@ -26,8 +27,9 @@ class _PositionCardState extends State<PositionCard> {
     final qty = position.quantity ?? 0;
     final pnl = position.unrealizedPnL;
     final pct = position.unrealizedPnLPercent;
-    final pnlColor = (pnl ?? 0) >= 0 ? PkTheme.green : PkTheme.red;
-    final days = position.daysOpen ?? 0;
+    final mark = MarkProvenance.from(position);
+    final pnlColor = mark.live ? ((pnl ?? 0) >= 0 ? PkTheme.green : PkTheme.red) : PkTheme.text;
+    final days = position.daysOpen;
     final simulated = position.recordKind == 'Simulated research';
     final ibkr = position.recordKind == 'IBKR paper';
     final accent = simulated ? PkTheme.orange : (ibkr ? PkTheme.green : PkTheme.border);
@@ -69,11 +71,11 @@ class _PositionCardState extends State<PositionCard> {
                   ),
               ],
             ),
-            if (simulated)
+            if (simulated || position.simulatedFill == true)
               const Padding(
                 padding: EdgeInsets.only(top: 2),
                 child: Text(
-                  'Research fill. Not an IBKR order.',
+                  'Simulated fill. Not an IBKR fill.',
                   style: TextStyle(fontSize: 10, color: PkTheme.orange),
                 ),
               ),
@@ -83,17 +85,18 @@ class _PositionCardState extends State<PositionCard> {
             ),
             const SizedBox(height: 10),
             _row('Entry', formatPrice(entry)),
-            _row('Current', formatPrice(current)),
+            _row(mark.live ? 'Live price' : 'Price', formatPrice(current)),
+            Text(mark.caption, style: const TextStyle(fontSize: 10, height: 1.3, color: PkTheme.muted)),
             if (pnl != null) ...[
               const SizedBox(height: 6),
-              const Text('PnL:', style: TextStyle(fontSize: 11, color: PkTheme.muted)),
+              Text(mark.live ? 'Live PnL' : 'Snapshot PnL', style: const TextStyle(fontSize: 11, color: PkTheme.muted)),
               Text(
                 '${formatUsd(pnl)} (${formatPct(pct)})',
                 style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: pnlColor),
               ),
             ],
-            _row('Open', '${days}d'),
-            if (qty > 0) _row('Qty', '$qty'),
+            _row('Open', days == null ? '—' : '${days}d'),
+            if (position.quantity != null) _row('Qty', '$qty'),
             if (position.realizedR != null) _row('Realized', '${formatR(position.realizedR)}R'),
             if ((position.exitSuggestion ?? widget.advisory)?.isNotEmpty == true) ...[
               const SizedBox(height: 8),

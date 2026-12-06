@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/pk_theme.dart';
+import '../../core/util/list_padding.dart';
 import '../../models/broker_profile.dart';
 import '../../models/runtime_controls.dart';
 import '../../models/trading_readiness.dart';
@@ -38,7 +39,7 @@ class MonitorScreen extends ConsumerWidget {
     final ops = mon.ops;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
+      padding: screenListPadding(context),
       children: [
         const _SectionTitle('Runtime'),
         const SizedBox(height: 6),

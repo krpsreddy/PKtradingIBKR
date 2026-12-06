@@ -99,15 +99,15 @@ class _SwingValidationScreenState extends ConsumerState<SwingValidationScreen> {
         style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: PkTheme.muted),
       ));
       if (d.bestRegime != null) {
-        widgets.add(_line('Best', '${d.bestRegime!.bucket.replaceAll('_', ' ')} · ${d.bestRegime!.winRate.toStringAsFixed(0)}%'));
+        widgets.add(_line('Best', '${d.bestRegime!.bucket.replaceAll('_', ' ')} · ${d.bestRegime!.accuracyText}'));
       }
       if (d.worstRegime != null) {
-        widgets.add(_line('Worst', '${d.worstRegime!.bucket.replaceAll('_', ' ')} · ${d.worstRegime!.winRate.toStringAsFixed(0)}%'));
+        widgets.add(_line('Worst', '${d.worstRegime!.bucket.replaceAll('_', ' ')} · ${d.worstRegime!.accuracyText}'));
       }
       for (final r in d.byRegime) {
         widgets.add(_line(
           r.bucket.replaceAll('_', ' '),
-          '${r.winRate.toStringAsFixed(0)}% · avg ${r.averageReturn.toStringAsFixed(1)}% · n=${r.predictions}',
+          '${r.accuracyText} · avg ${r.averageReturn.toStringAsFixed(1)}% · resolved ${r.predictions}',
         ));
       }
     }
@@ -124,18 +124,28 @@ class _SwingValidationScreenState extends ConsumerState<SwingValidationScreen> {
 
   Widget _summaryCard(String title, SwingValidationSummary s) {
     return _statCard(title, [
-      _line('Win Rate', '${s.overallWinRate.toStringAsFixed(0)}%'),
+      _line('Accuracy', s.accuracyText),
       _line('Average Return', '${s.averageReturn.toStringAsFixed(1)}%'),
-      _line('Target Hit', '${s.targetHitRate.toStringAsFixed(0)}%'),
-      _line('Signals', '${s.signalsEvaluated}'),
+      _line('Target Hit', s.completedTrades > 0 ? '${s.targetHitRate.toStringAsFixed(0)}%' : 'Undefined'),
+      _line('Evaluated', '${s.signalsEvaluated}'),
+      _line('Resolved', countOrDash(s.accuracyDenominator ?? s.completedTrades)),
+      _line('Unresolved', countOrDash(s.unresolvedSignals ?? s.openTrades)),
+      _line('Excluded', countOrDash(s.excludedSignals)),
+      const Text(
+        'Unresolved and excluded signals are not losses.',
+        style: TextStyle(fontSize: 10, height: 1.3, color: PkTheme.muted),
+      ),
     ]);
   }
 
   Widget _bucketCard(String title, SwingBucketStats b) {
-    return _statCard(title, [
-      _line('Win Rate', '${b.winRate.toStringAsFixed(0)}%'),
+    final side = b.side == 'OTHER' ? title : '${b.side} · $title';
+    return _statCard(side, [
+      _line('Accuracy', b.accuracyText),
       _line('Average Return', '${b.averageReturn.toStringAsFixed(1)}%'),
-      _line('Signals', '${b.predictions}'),
+      _line('Resolved', '${b.predictions}'),
+      _line('Unresolved', countOrDash(b.unresolvedSignals)),
+      _line('Excluded', countOrDash(b.excludedSignals)),
     ]);
   }
 

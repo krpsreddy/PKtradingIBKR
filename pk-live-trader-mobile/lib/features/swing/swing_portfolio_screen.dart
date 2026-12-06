@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/pk_theme.dart';
+import '../../core/util/list_padding.dart';
 import '../../models/swing_portfolio.dart';
 import '../../services/polling/swing_portfolio_repository.dart';
 
@@ -15,7 +16,7 @@ class SwingPortfolioScreen extends ConsumerWidget {
     return RefreshIndicator(
       onRefresh: () => ref.read(swingPortfolioProvider.notifier).rebuild(),
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
+        padding: screenListPadding(context),
         physics: const AlwaysScrollableScrollPhysics(),
         children: [
           Row(

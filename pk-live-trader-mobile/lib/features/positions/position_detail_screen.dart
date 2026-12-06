@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/pk_theme.dart';
 import '../../core/util/formatters.dart';
+import '../../models/mark_provenance.dart';
 import '../../models/paper_position.dart';
 import '../../services/api/paper_execution_api.dart';
 import '../../services/polling/live_trader_repository.dart';
@@ -116,13 +117,20 @@ class _PositionDetailScreenState extends ConsumerState<PositionDetailScreen> {
         children: [
           Text('${formatLifecycleLabel(p.executionSource)} · ${formatLifecycleLabel(p.orderStatus ?? p.status)}',
               style: const TextStyle(fontSize: 11, color: PkTheme.muted)),
+          if (p.simulatedFill == true)
+            const Padding(
+              padding: EdgeInsets.only(top: 6),
+              child: Text('Simulated fill. Not an IBKR fill.', style: TextStyle(fontSize: 12, color: PkTheme.orange)),
+            ),
           const SizedBox(height: 12),
-          _row('Source', formatLifecycleLabel(p.executionSource)),
+          _row('Source', p.executionSource == null || p.executionSource!.trim().isEmpty ? '—' : formatLifecycleLabel(p.executionSource)),
           _row('Order Status', formatLifecycleLabel(p.orderStatus)),
-          _row('Order Id', p.brokerOrderId ?? '—'),
-          _row('Qty', '${p.quantity ?? 0}'),
+          if ((p.ibkrOrderId?.trim().isNotEmpty ?? false) && p.ibkrOrderId != 'N/A')
+            _row('IBKR order', p.ibkrOrderId!.trim()),
+          _row('Qty', p.quantity == null ? '—' : '${p.quantity}'),
           _row('Entry', formatPrice(p.avgEntry)),
           _row('Current', formatPrice(p.currentPrice)),
+          _row('Mark', MarkProvenance.from(p).caption),
           if (p.unrealizedPnL != null) _row('PnL', formatUsd(p.unrealizedPnL)),
           const SizedBox(height: 16),
           const Text('MANUAL EXIT', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: PkTheme.muted, letterSpacing: 1.2)),

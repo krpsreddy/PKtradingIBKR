@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/pk_theme.dart';
+import '../../core/util/list_padding.dart';
 import '../../services/polling/live_trader_repository.dart';
 import '../../widgets/position_card.dart';
 
@@ -24,7 +25,7 @@ class PositionsScreen extends ConsumerWidget {
     return RefreshIndicator(
       onRefresh: () => ref.read(liveTerminalProvider.notifier).refreshNow(),
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
+        padding: screenListPadding(context),
         physics: const AlwaysScrollableScrollPhysics(),
         children: [
         const Text('ACTIVE POSITIONS', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: PkTheme.muted, letterSpacing: 1.2)),

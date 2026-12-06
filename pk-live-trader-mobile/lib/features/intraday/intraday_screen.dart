@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/config/app_config.dart';
 import '../../core/theme/pk_theme.dart';
+import '../../core/util/list_padding.dart';
 import '../../models/ranked_opportunity.dart';
 import '../../services/polling/live_trader_repository.dart';
 import '../../services/selection/selected_opportunity_state.dart';
@@ -45,7 +46,7 @@ class IntradayScreen extends ConsumerWidget {
     return RefreshIndicator(
       onRefresh: () => ref.read(liveTerminalProvider.notifier).refreshNow(),
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 96),
+        padding: screenListPadding(context, top: 8),
         children: [
           const TerminalStatusBar(),
           const ConnectionBanner(),

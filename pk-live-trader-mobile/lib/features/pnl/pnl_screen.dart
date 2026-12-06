@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/pk_theme.dart';
+import '../../core/util/list_padding.dart';
 import '../../core/util/formatters.dart';
 import '../../models/live_trader_snapshot.dart';
+import '../../models/mark_provenance.dart';
+import '../../models/paper_position.dart';
 import '../../services/polling/live_trader_repository.dart';
 import '../../services/polling/monitor_repository.dart';
 
@@ -19,21 +22,30 @@ class PnlScreen extends ConsumerWidget {
     final paper = ref.watch(liveTerminalProvider).snapshot?.paperStatus;
     final positions = ref.watch(liveTerminalProvider).snapshot?.activePositions ?? [];
     final marksConfirmed = _ibkrMarksConfirmed(paper);
+    final markLabel = _pnlMarkLabel(positions, marksConfirmed);
+    final marksLive = markLabel.startsWith('Live');
 
-    double liveUnrealized = 0;
-    for (final p in positions) {
-      final q = quotes[p.symbol];
-      final entry = p.avgEntry;
-      final qty = p.quantity ?? 0;
-      if (q != null && entry != null && qty > 0) {
-        liveUnrealized += (q.price - entry) * qty;
+    double? liveUnrealized;
+    if (marksLive) {
+      for (final p in positions) {
+        final q = quotes[p.symbol];
+        final entry = p.avgEntry;
+        final qty = p.quantity;
+        if (q != null && entry != null && qty != null) {
+          liveUnrealized = (liveUnrealized ?? 0) + (q.price - entry) * qty;
+        }
+      }
+    } else {
+      for (final p in positions) {
+        if (p.unrealizedPnL == null) continue;
+        liveUnrealized = (liveUnrealized ?? 0) + p.unrealizedPnL!;
       }
     }
 
     return RefreshIndicator(
       onRefresh: () => ref.read(liveTerminalProvider.notifier).refreshNow(),
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(PkTheme.screenPad, PkTheme.screenPad, PkTheme.screenPad, 96),
+        padding: screenListPadding(context, top: PkTheme.screenPad, left: PkTheme.screenPad, right: PkTheme.screenPad),
         physics: const AlwaysScrollableScrollPhysics(),
         children: [
         const Text('LIVE P&L', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: PkTheme.muted, letterSpacing: 1.2)),
@@ -41,13 +53,15 @@ class PnlScreen extends ConsumerWidget {
         _Pair(
           _PnlCell('Unrealized ΣR', _money(pnl?.unrealizedSumR, pnl?.snapshotStatus, (n) => formatR(n))),
           _PnlCell(
-            marksConfirmed ? 'Live unrealized \$' : 'Unrealized \$',
+            markLabel,
             _money(
               pnl?.snapshotStatus == 'UNAVAILABLE' ? null : liveUnrealized,
               pnl?.snapshotStatus,
               (n) => formatUsd(n.toDouble()),
             ),
-            color: liveUnrealized >= 0 ? PkTheme.green : PkTheme.red,
+            color: !marksLive || liveUnrealized == null
+                ? PkTheme.text
+                : (liveUnrealized >= 0 ? PkTheme.green : PkTheme.red),
           ),
         ),
         _Pair(
@@ -91,6 +105,19 @@ bool _ibkrMarksConfirmed(PaperStatus? paper) {
       paper.safetyAllowed &&
       !paper.simulatedFillsOnly &&
       paper.mode.toUpperCase().contains('PAPER');
+}
+
+String _pnlMarkLabel(List<PaperPosition> positions, bool paperConfirmed) {
+  final reported = positions.where((p) =>
+      (p.markSource?.trim().isNotEmpty ?? false) || (p.markFreshness?.trim().isNotEmpty ?? false));
+  if (reported.isEmpty) {
+    return paperConfirmed ? 'Live unrealized \$' : 'Unrealized \$';
+  }
+  final marks = reported.map(MarkProvenance.from);
+  if (marks.every((m) => m.live)) return 'Live unrealized \$';
+  if (marks.any((m) => m.candleClose)) return 'Candle-close unrealized \$';
+  if (marks.any((m) => m.stale)) return 'Stale unrealized \$';
+  return 'Unrealized \$';
 }
 
 String _markSourceNote(PaperStatus? paper) {

@@ -57,10 +57,14 @@ class ControlToggles extends ConsumerWidget {
           onTap: repo.toggleTelegram,
         ),
         _ToggleChip(
-          label: 'AUTO ${rt.paperResearch ? 'PAPER' : 'OFF'}',
-          on: rt.paperResearch,
+          label: ref.watch(liveTerminalProvider).executionUpdatePending
+              ? 'AUTO …'
+              : rt.autoExecutionLabel,
+          on: rt.autoExecutionEnabled,
           color: PkTheme.green,
-          onTap: repo.toggleAutoExec,
+          onTap: ref.watch(liveTerminalProvider).executionUpdatePending
+              ? null
+              : repo.toggleAutoExec,
         ),
         _ToggleChip(
           label: rt.killSwitchActive ? 'KILL ON' : 'KILL',
@@ -92,7 +96,7 @@ class _ToggleChip extends StatelessWidget {
   final String label;
   final bool on;
   final Color color;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {

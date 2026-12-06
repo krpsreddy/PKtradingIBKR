@@ -82,6 +82,17 @@ class LiveTraderSnapshot {
   final RuntimeControls runtime;
   final List<BearishOpportunity> topBearishOpportunities;
 
+  LiveTraderSnapshot copyWith({PaperStatus? paperStatus}) => LiveTraderSnapshot(
+        tier1: tier1,
+        market: market,
+        paperStatus: paperStatus ?? this.paperStatus,
+        activePositions: activePositions,
+        pnl: pnl,
+        advisories: advisories,
+        runtime: runtime,
+        topBearishOpportunities: topBearishOpportunities,
+      );
+
   factory LiveTraderSnapshot.fromJson(Map<String, dynamic> j) {
     List<PaperPosition> pos(dynamic raw) {
       if (raw is! List) return const [];

@@ -10,9 +10,6 @@ class SwingAccuracyBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (summary.signalsEvaluated < 5) {
-      return const SizedBox.shrink();
-    }
     return Container(
       margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
       padding: const EdgeInsets.all(10),
@@ -30,14 +27,20 @@ class SwingAccuracyBanner extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text(
-            'Win Rate: ${summary.overallWinRate.toStringAsFixed(0)}% · '
-            'Avg Return: ${summary.averageReturn.toStringAsFixed(1)}% · '
-            'Target Hit: ${summary.targetHitRate.toStringAsFixed(0)}%',
+            'Accuracy: ${summary.accuracyText} · '
+            'Avg Return: ${summary.averageReturn.toStringAsFixed(1)}%',
             style: const TextStyle(fontSize: 11, color: PkTheme.text, fontWeight: FontWeight.w600),
           ),
           Text(
-            'Signals Evaluated: ${summary.signalsEvaluated}',
+            'Evaluated ${summary.signalsEvaluated} · '
+            'Resolved ${countOrDash(summary.accuracyDenominator ?? summary.completedTrades)} · '
+            'Unresolved ${countOrDash(summary.unresolvedSignals ?? summary.openTrades)} · '
+            'Excluded ${countOrDash(summary.excludedSignals)}',
             style: const TextStyle(fontSize: 10, color: PkTheme.muted),
+          ),
+          const Text(
+            'Unresolved and excluded signals are not losses.',
+            style: TextStyle(fontSize: 10, color: PkTheme.muted),
           ),
         ],
       ),

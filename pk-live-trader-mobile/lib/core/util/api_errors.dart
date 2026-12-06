@@ -3,6 +3,16 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 
 /// True for timeouts / connection blips where keeping last good UI state is OK.
+bool isUnknownExecutionOutcome(Object e) {
+  if (e is TimeoutException) return true;
+  if (e is DioException) {
+    final code = e.response?.statusCode;
+    if (code != null && code >= 400 && code < 500) return false;
+    return true;
+  }
+  return false;
+}
+
 bool isTransientApiError(Object e) {
   if (e is TimeoutException) return true;
   if (e is DioException) {

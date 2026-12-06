@@ -53,6 +53,14 @@ class RuntimeControls {
 
   bool get paperResearch => executionMode == 'PAPER_RESEARCH';
 
+  /// True when the last confirmed payload has execution on.
+  bool get executionEngaged =>
+      autoExecutionEnabled ||
+      (executionMode.isNotEmpty && executionMode.toUpperCase() != 'OFF');
+
+  /// Execution state. This is not the broker profile.
+  String get autoExecutionLabel => autoExecutionEnabled ? 'AUTO ON' : 'AUTO OFF';
+
   bool get putAssistEnabled => bearishAssistMode == 'LONG_PLUS_PUT_ASSIST';
 
   RuntimeControls copyWith({

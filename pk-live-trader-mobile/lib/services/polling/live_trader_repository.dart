@@ -29,6 +29,8 @@ class LiveTerminalState {
     this.quoteDelayed = false,
     this.loading = true,
     this.error,
+    this.executionUpdatePending = false,
+    this.executionRejection,
     this.lastDashboardAt,
     this.portfolio,
     this.dashboardGeneratedAt,
@@ -43,6 +45,10 @@ class LiveTerminalState {
   final bool quoteDelayed;
   final bool loading;
   final String? error;
+  final bool executionUpdatePending;
+
+  /// Last rejected execution request. Not the current execution mode.
+  final String? executionRejection;
   final DateTime? lastDashboardAt;
   final PortfolioState? portfolio;
   final int? dashboardGeneratedAt;
@@ -57,11 +63,14 @@ class LiveTerminalState {
     bool? quoteDelayed,
     bool? loading,
     String? error,
+    bool? executionUpdatePending,
+    String? executionRejection,
     DateTime? lastDashboardAt,
     PortfolioState? portfolio,
     int? dashboardGeneratedAt,
     ExecutionAnalytics? analytics,
     bool clearError = false,
+    bool clearExecutionRejection = false,
   }) =>
       LiveTerminalState(
         tier1: tier1 ?? this.tier1,
@@ -72,6 +81,10 @@ class LiveTerminalState {
         quoteDelayed: quoteDelayed ?? this.quoteDelayed,
         loading: loading ?? this.loading,
         error: clearError ? null : (error ?? this.error),
+        executionUpdatePending: executionUpdatePending ?? this.executionUpdatePending,
+        executionRejection: clearExecutionRejection
+            ? null
+            : (executionRejection ?? this.executionRejection),
         lastDashboardAt: lastDashboardAt ?? this.lastDashboardAt,
         portfolio: portfolio ?? this.portfolio,
         dashboardGeneratedAt: dashboardGeneratedAt ?? this.dashboardGeneratedAt,
@@ -86,6 +99,7 @@ class LiveTraderRepository extends Notifier<LiveTerminalState> {
   bool _disposed = false;
   int _bootGen = 0;
   int _scanGen = 0;
+  bool _executionBusy = false;
 
   LiveTraderApi get _api => ref.read(liveTraderApiProvider);
   MobileDashboardApi get _dashboardApi => ref.read(mobileDashboardApiProvider);
@@ -159,6 +173,8 @@ class LiveTraderRepository extends Notifier<LiveTerminalState> {
         analytics: dash.analytics,
         quotes: state.quotes,
         quoteDelayed: state.quoteDelayed,
+        executionUpdatePending: state.executionUpdatePending,
+        executionRejection: state.executionRejection,
       );
       unawaited(refreshQuotes(gen: g));
     } catch (e) {
@@ -236,12 +252,85 @@ class LiveTraderRepository extends Notifier<LiveTerminalState> {
 
   Future<void> toggleAutoExec() async {
     final rt = state.runtime;
-    if (rt == null) return;
-    final paper = !rt.paperResearch;
-    await updateRuntime(rt.copyWith(
-      autoExecutionEnabled: paper,
-      executionMode: paper ? 'PAPER_RESEARCH' : 'OFF',
-    ));
+    if (rt == null || _executionBusy) return;
+    final enabling = !rt.executionEngaged;
+    _executionBusy = true;
+    state = state.copyWith(
+      executionUpdatePending: true,
+      clearError: true,
+      clearExecutionRejection: true,
+    );
+    try {
+      final confirmed = await _api.putExecutionEnabled(enabling);
+      if (_disposed) return;
+      state = state.copyWith(
+        runtime: rt.applyConfirmed(confirmed),
+        executionUpdatePending: false,
+        clearError: true,
+        clearExecutionRejection: true,
+      );
+    } on ExecutionUpdateException catch (e) {
+      if (_disposed) return;
+      state = state.copyWith(
+        runtime: rt.copyWith(autoExecutionEnabled: false, executionMode: 'OFF'),
+        executionUpdatePending: false,
+        executionRejection: e.message,
+        clearError: true,
+      );
+    } catch (e) {
+      if (_disposed) return;
+      if (isUnknownExecutionOutcome(e)) {
+        await _refreshAfterUnknownExecution(rt);
+      } else {
+        state = state.copyWith(
+          runtime: rt,
+          executionUpdatePending: false,
+          error: e.toString(),
+        );
+      }
+    } finally {
+      _executionBusy = false;
+    }
+  }
+
+  /// Reads runtime and paper status before choosing what to show.
+  Future<void> _refreshAfterUnknownExecution(RuntimeControls prior) async {
+    RuntimeControls? runtime;
+    PaperStatus? paper;
+    Object? failure;
+    try {
+      runtime = await _api.runtime();
+    } catch (e) {
+      failure = e;
+    }
+    try {
+      paper = await _paperApi.status();
+    } catch (e) {
+      failure ??= e;
+    }
+    if (_disposed) return;
+    final snap = state.snapshot;
+    state = state.copyWith(
+      runtime: runtime ?? prior,
+      snapshot: snap != null && paper != null ? snap.copyWith(paperStatus: paper) : null,
+      executionUpdatePending: false,
+      error: failure == null
+          ? null
+          : 'Execution result was not confirmed. Status was refreshed.',
+      clearError: failure == null,
+    );
+  }
+
+  /// Seeds confirmed runtime without a network call. Tests only.
+  void seedForExecutionTest({
+    required RuntimeControls runtime,
+    LiveTraderSnapshot? snapshot,
+  }) {
+    state = state.copyWith(runtime: runtime, snapshot: snapshot, loading: false, clearError: true);
+  }
+
+  void dismissExecutionRejection() {
+    state = state.copyWith(clearExecutionRejection: true);
   }
 
   Future<void> testTelegram() => _api.testTelegram();

@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../models/live_trader_snapshot.dart';
 import '../../models/paper_position.dart';
 import 'api_options.dart';
 import 'dio_client.dart';
@@ -15,6 +16,12 @@ class PaperExecutionApi {
       '/api/paper-execution/mode',
       data: {'mode': mode},
     );
+  }
+
+  /// Read-only paper execution status. Not used to change the mode.
+  Future<PaperStatus> status() async {
+    final r = await _dio.get<Map<String, dynamic>>('/api/paper-execution/status');
+    return PaperStatus.fromJson(r.data);
   }
 
   Future<PaperMonitorSnapshot> monitor() async {

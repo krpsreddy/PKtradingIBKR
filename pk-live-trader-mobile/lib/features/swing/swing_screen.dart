@@ -5,6 +5,7 @@ import '../../core/config/backend_config.dart';
 import '../../core/navigation/app_shell_tab.dart';
 import '../../core/navigation/shell_tab_index_provider.dart';
 import '../../core/theme/pk_theme.dart';
+import '../../core/util/list_padding.dart';
 import '../../models/swing_opportunity.dart';
 import '../../services/polling/swing_portfolio_repository.dart';
 import '../../services/polling/swing_repository.dart';
@@ -243,7 +244,7 @@ class _SwingBestTab extends StatelessWidget {
     return RefreshIndicator(
       onRefresh: onRefresh,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
+        padding: screenListPadding(context),
         physics: const AlwaysScrollableScrollPhysics(),
         children: [
           const _ResearchNote(),
@@ -303,7 +304,7 @@ class _SwingDirectionTab extends StatelessWidget {
     return RefreshIndicator(
       onRefresh: onRefresh,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
+        padding: screenListPadding(context),
         physics: const AlwaysScrollableScrollPhysics(),
         children: [
           const _ResearchNote(),

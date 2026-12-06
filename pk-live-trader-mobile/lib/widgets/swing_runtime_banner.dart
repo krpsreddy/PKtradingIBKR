@@ -25,9 +25,9 @@ class SwingRuntimeBanner extends StatelessWidget {
         ? '${historyCoveragePct!.toStringAsFixed(0)}%'
         : '—';
     final refresh = _formatRefresh(lastRefresh);
-    final acc = accuracy90d != null && accuracy90d!.signalsEvaluated >= 5
-        ? '${accuracy90d!.overallWinRate.toStringAsFixed(0)}% (${accuracy90d!.signalsEvaluated} signals)'
-        : 'collecting…';
+    final acc = accuracy90d == null
+        ? '—'
+        : '${accuracy90d!.accuracyText} · evaluated ${accuracy90d!.signalsEvaluated}';
 
     return Container(
       margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
