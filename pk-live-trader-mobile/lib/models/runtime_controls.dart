@@ -30,6 +30,7 @@ class RuntimeControls {
     String? executionMode,
     bool? backgroundHydrationEnabled,
     int? backgroundHydrationPending,
+    bool? killSwitchActive,
     String? bearishAssistMode,
   }) =>
       RuntimeControls(
@@ -41,8 +42,35 @@ class RuntimeControls {
             backgroundHydrationEnabled ?? this.backgroundHydrationEnabled,
         backgroundHydrationPending:
             backgroundHydrationPending ?? this.backgroundHydrationPending,
+        killSwitchActive: killSwitchActive ?? this.killSwitchActive,
         bearishAssistMode: bearishAssistMode ?? this.bearishAssistMode,
       );
+
+  /// Applies only keys present in a scanning or runtime response.
+  RuntimeControls applyConfirmed(Map<String, dynamic> json) {
+    bool keepBool(String key, bool current) {
+      if (!json.containsKey(key)) return current;
+      final value = json[key];
+      return value is bool ? value : current;
+    }
+
+    final mode = json['executionMode'];
+    final assist = json['bearishAssistMode'];
+    return RuntimeControls(
+      scanningEnabled: keepBool('scanningEnabled', scanningEnabled),
+      telegramEnabled: keepBool('telegramEnabled', telegramEnabled),
+      autoExecutionEnabled: keepBool('autoExecutionEnabled', autoExecutionEnabled),
+      executionMode: mode is String && mode.isNotEmpty ? mode : executionMode,
+      backgroundHydrationEnabled:
+          keepBool('backgroundHydrationEnabled', backgroundHydrationEnabled),
+      backgroundHydrationPending: json['backgroundHydrationPending'] is num
+          ? (json['backgroundHydrationPending'] as num).toInt()
+          : backgroundHydrationPending,
+      killSwitchActive: keepBool('killSwitchActive', killSwitchActive),
+      bearishAssistMode:
+          assist is String && assist.isNotEmpty ? assist : bearishAssistMode,
+    );
+  }
 
   factory RuntimeControls.fromJson(Map<String, dynamic> j) => RuntimeControls(
         scanningEnabled: j['scanningEnabled'] as bool? ?? true,

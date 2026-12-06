@@ -85,6 +85,7 @@ class LiveTraderRepository extends Notifier<LiveTerminalState> {
   Timer? _quoteTimer;
   bool _disposed = false;
   int _bootGen = 0;
+  int _scanGen = 0;
 
   LiveTraderApi get _api => ref.read(liveTraderApiProvider);
   MobileDashboardApi get _dashboardApi => ref.read(mobileDashboardApiProvider);
@@ -191,7 +192,24 @@ class LiveTraderRepository extends Notifier<LiveTerminalState> {
   Future<void> toggleScanning() async {
     final rt = state.runtime;
     if (rt == null) return;
-    await updateRuntime(rt.copyWith(scanningEnabled: !rt.scanningEnabled));
+    final enabled = !rt.scanningEnabled;
+    final gen = ++_scanGen;
+    try {
+      final confirmed = await _api.putScanningEnabled(enabled);
+      if (_disposed || gen != _scanGen) return;
+      final next = rt.applyConfirmed(confirmed);
+      state = state.copyWith(runtime: next, clearError: true);
+      await refreshDashboard();
+    } on ScanningUpdateException catch (e) {
+      if (_disposed || gen != _scanGen) return;
+      state = state.copyWith(
+        runtime: e.killSwitch ? rt.copyWith(scanningEnabled: false) : rt,
+        error: e.message,
+      );
+    } catch (e) {
+      if (_disposed || gen != _scanGen) return;
+      state = state.copyWith(runtime: rt, error: e.toString());
+    }
   }
 
   Future<void> toggleTelegram() async {

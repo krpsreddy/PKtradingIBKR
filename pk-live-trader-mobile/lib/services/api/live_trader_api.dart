@@ -54,6 +54,25 @@ class LiveTraderApi {
     return RuntimeControls.fromJson(r.data ?? {});
   }
 
+  /// SCAN only. Does not send execution, auto, or Telegram fields.
+  Future<Map<String, dynamic>> putScanningEnabled(bool enabled) async {
+    try {
+      final r = await _dio.put<Map<String, dynamic>>(
+        '/api/live-trader/runtime/scanning',
+        data: {'enabled': enabled},
+      );
+      return r.data ?? {};
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 409) {
+        throw ScanningUpdateException(
+          'Kill switch is active. Scanning stays off.',
+          killSwitch: true,
+        );
+      }
+      throw ScanningUpdateException(e.message ?? 'Scanning update failed');
+    }
+  }
+
   Future<void> testTelegram() async {
     await _dio.post<void>('/api/live-trader/telegram/test');
   }
@@ -91,3 +110,13 @@ class LiveTraderApi {
 final liveTraderApiProvider = Provider<LiveTraderApi>(
   (ref) => LiveTraderApi(ref.watch(dioProvider)),
 );
+
+class ScanningUpdateException implements Exception {
+  ScanningUpdateException(this.message, {this.killSwitch = false});
+
+  final String message;
+  final bool killSwitch;
+
+  @override
+  String toString() => message;
+}
