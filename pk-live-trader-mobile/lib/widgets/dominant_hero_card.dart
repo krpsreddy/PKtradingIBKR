@@ -55,9 +55,7 @@ class DominantHeroCard extends ConsumerWidget {
         SymbolFocusHeader(view: view),
         const SizedBox(height: 6),
         Card(
-          child: Stack(
-            children: [
-              Container(
+          child: Container(
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(10),
                   border: Border(
@@ -99,10 +97,14 @@ class DominantHeroCard extends ConsumerWidget {
                           _Badge(rankLabel, PkTheme.muted),
                           const SizedBox(width: 4),
                         ],
-                        if (view.fromBearishList) _Badge('BEARISH', PkTheme.red),
+                        if (view.fromBearishList) ...[
+                          const _Badge('BEARISH', PkTheme.red),
+                          const SizedBox(width: 4),
+                        ],
+                        _FreshnessBadge(label: opp.sessionFreshnessLabel),
                         if (!view.fromBearishList && opp.dominanceScore >= 120) ...[
                           const SizedBox(width: 4),
-                          _Badge('DOMINANT', PkTheme.green),
+                          const _Badge('DOMINANT', PkTheme.green),
                         ],
                       ],
                     ),
@@ -129,10 +131,8 @@ class DominantHeroCard extends ConsumerWidget {
                         _Metric('Persist', '${opp.persistenceSeconds}', PkTheme.blue),
                         _Metric(
                           'RVOL',
-                          opp.rvolStatus == null || opp.rvolStatus!.trim().isEmpty
-                              ? opp.rvol.toStringAsFixed(1)
-                              : '${opp.rvol.toStringAsFixed(1)} ${opp.rvolStatus}',
-                          opp.rvol >= 1.5 ? PkTheme.green : PkTheme.muted,
+                          _rvolText(opp),
+                          opp.rvol != null && opp.rvol! >= 1.5 ? PkTheme.green : PkTheme.muted,
                         ),
                       ],
                     ),
@@ -147,7 +147,9 @@ class DominantHeroCard extends ConsumerWidget {
                     const SizedBox(height: 4),
                     LifecycleRibbon(activePhase: opp.tradeLifecycle, compact: true),
                     const SizedBox(height: 4),
-                    Row(
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
                       children: [
                         _ContextChip('Stop ${opp.stopLabel}', PkTheme.red),
                         _ContextChip('Tgt ${opp.targetLabel}', PkTheme.blue),
@@ -178,13 +180,6 @@ class DominantHeroCard extends ConsumerWidget {
                       ),
                   ],
                 ),
-              ),
-              Positioned(
-                top: 8,
-                right: 8,
-                child: _FreshnessBadge(label: opp.dataFreshness),
-              ),
-            ],
           ),
         ),
       ],
@@ -208,6 +203,13 @@ class DominantHeroCard extends ConsumerWidget {
   static String _compactNarrative(RankedOpportunity opp) {
     if (opp.whyNow.isEmpty) return '';
     return opp.whyNow.take(2).join(' · ');
+  }
+
+  static String _rvolText(RankedOpportunity opp) {
+    final number = opp.rvol == null ? '—' : opp.rvol!.toStringAsFixed(1);
+    final status = opp.rvolStatus?.trim();
+    if (status == null || status.isEmpty) return number;
+    return '$number $status';
   }
 
   static Color _qualityColor(String q) {
@@ -245,7 +247,7 @@ class _IntelligenceGrid extends StatelessWidget {
     final bear = opp.bearishOps;
     final put = opp.putAssist;
     final rows = <_IntelRow>[
-      _IntelRow('Integrity', opp.dataFreshness, _freshnessColor(opp.dataFreshness)),
+      _IntelRow('Integrity', opp.sessionFreshnessLabel, _freshnessColor(opp.sessionFreshnessLabel)),
       _IntelRow('Market', opp.marketAligned ? 'ALIGNED' : 'DIVERGENT', opp.marketAligned ? PkTheme.green : PkTheme.orange),
       if (bear?.deterioration != null && bear!.deterioration!.isNotEmpty)
         _IntelRow('Deterioration', bear.deterioration!, PkTheme.red),

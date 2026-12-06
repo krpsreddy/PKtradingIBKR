@@ -29,21 +29,23 @@ class OpportunityRow extends ConsumerWidget {
       child: InkWell(
         borderRadius: BorderRadius.circular(8),
         onTap: () => ref.read(selectedOpportunityNotifierProvider.notifier).selectRanked(opp),
-        child: Container(
+        child: DecoratedBox(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(8),
-          border: Border(
-            left: BorderSide(color: accent, width: 3),
-            top: isSelected ? BorderSide(color: PkTheme.blue.withValues(alpha: 0.5), width: 1) : BorderSide.none,
-            right: isSelected ? BorderSide(color: PkTheme.blue.withValues(alpha: 0.5), width: 1) : BorderSide.none,
-            bottom: isSelected ? BorderSide(color: PkTheme.blue.withValues(alpha: 0.5), width: 1) : BorderSide.none,
+          border: Border.all(
+            color: isSelected ? PkTheme.blue.withValues(alpha: 0.55) : Colors.transparent,
           ),
-          boxShadow: isSelected
-              ? [BoxShadow(color: PkTheme.blue.withValues(alpha: 0.15), blurRadius: 6)]
-              : null,
         ),
+        child: IntrinsicHeight(
+        child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(width: 3, color: accent),
+          Expanded(
+        child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: PkTheme.cardPad, vertical: 6),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
@@ -56,8 +58,6 @@ class OpportunityRow extends ConsumerWidget {
                   const SizedBox(width: 6),
                   Icon(Icons.adjust, size: 10, color: PkTheme.blue.withValues(alpha: 0.9)),
                 ],
-                _chip('IBKR', PkTheme.green.withValues(alpha: 0.85)),
-                ...chips.map(_chip),
                 const Spacer(),
                 Text(formatPrice(quote?.price), style: TextStyle(fontWeight: FontWeight.w700, color: up ? PkTheme.green : PkTheme.red)),
                 const SizedBox(width: 8),
@@ -65,12 +65,24 @@ class OpportunityRow extends ConsumerWidget {
               ],
             ),
             const SizedBox(height: 4),
+            Wrap(
+              spacing: 4,
+              runSpacing: 4,
+              children: [
+                _chip('IBKR', PkTheme.green.withValues(alpha: 0.85)),
+                ...chips.map(_chip),
+              ],
+            ),
+            const SizedBox(height: 4),
             Row(
               children: [
-                Text('C${opp.conviction}', style: _mini),
-                Text('P${opp.persistenceSeconds}s', style: _mini),
-                Text('V${opp.convictionVelocity >= 0 ? '+' : ''}${opp.convictionVelocity}', style: _mini),
-                Text('D${opp.dominanceScore}', style: _mini),
+                Text('C ${opp.conviction}', style: _mini),
+                const SizedBox(width: 8),
+                Text('P ${opp.persistenceSeconds}s', style: _mini),
+                const SizedBox(width: 8),
+                Text('V ${opp.convictionVelocity >= 0 ? '+' : ''}${opp.convictionVelocity}', style: _mini),
+                const SizedBox(width: 8),
+                Text('D ${opp.dominanceScore}', style: _mini),
                 const Spacer(),
                 Text(
                   opp.maturityState,
@@ -84,9 +96,17 @@ class OpportunityRow extends ConsumerWidget {
             ),
             Align(
               alignment: Alignment.centerLeft,
-              child: Text(_qualityLine(opp), style: const TextStyle(fontSize: 10, color: PkTheme.muted)),
+              child: Text(
+                _qualityLine(opp),
+                style: const TextStyle(fontSize: 10, color: PkTheme.muted),
+              ),
             ),
           ],
+        ),
+      ),
+          ),
+        ],
+        ),
         ),
       ),
       ),
@@ -97,9 +117,9 @@ class OpportunityRow extends ConsumerWidget {
 
   static String _qualityLine(RankedOpportunity opp) {
     final parts = <String>[
-      'RVOL ${opp.rvol.toStringAsFixed(1)}',
+      'RVOL ${opp.rvol == null ? '—' : opp.rvol!.toStringAsFixed(1)}',
       if (opp.rvolStatus != null && opp.rvolStatus!.trim().isNotEmpty) opp.rvolStatus!.trim(),
-      opp.dataFreshness,
+      opp.sessionFreshnessLabel,
       if (opp.quoteFreshness != null && opp.quoteFreshness!.trim().isNotEmpty)
         'quote ${opp.quoteFreshness}',
       if (opp.priceSource != null && opp.priceSource!.trim().isNotEmpty) opp.priceSource!,
@@ -121,7 +141,7 @@ class OpportunityRow extends ConsumerWidget {
             ? PkTheme.yellow
             : PkTheme.red);
     return Padding(
-      padding: const EdgeInsets.only(left: 6),
+      padding: EdgeInsets.zero,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
         decoration: BoxDecoration(

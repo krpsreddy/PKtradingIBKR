@@ -39,7 +39,7 @@ class MonitorScreen extends ConsumerWidget {
     final ops = mon.ops;
 
     return ListView(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 48),
       children: [
         _MonitorStrip(runtime: rt, brokerConnected: broker?.connected, paper: paper),
         const SizedBox(height: 8),

@@ -23,11 +23,14 @@ class RankedOpportunity {
     this.executionQuality = 'MEDIUM',
     this.tradeLifecycle = 'DEVELOPING',
     this.velocityTrend = 'FLATTENING',
-    this.rvol = 1.0,
+    this.rvol,
     this.stopLabel = '—',
     this.targetLabel = '—',
     this.projectedR = '—',
-    this.dataFreshness = 'LIVE',
+    this.dataFreshness = '',
+    this.displayFreshness,
+    this.executionFreshness,
+    this.marketClosed,
     this.rvolStatus,
     this.vwap,
     this.vwapStatus,
@@ -63,11 +66,23 @@ class RankedOpportunity {
   final String executionQuality;
   final String tradeLifecycle;
   final String velocityTrend;
-  final double rvol;
+  final double? rvol;
   final String stopLabel;
   final String targetLabel;
   final String projectedR;
   final String dataFreshness;
+  final String? displayFreshness;
+  final String? executionFreshness;
+  final bool? marketClosed;
+
+  /// Session label when the backend sends one. Otherwise the stored freshness.
+  String get sessionFreshnessLabel {
+    final display = displayFreshness?.trim();
+    if (display != null && display.isNotEmpty) return display;
+    final stored = dataFreshness.trim();
+    if (stored.isNotEmpty) return stored;
+    return '—';
+  }
   final String? rvolStatus;
   final double? vwap;
   final String? vwapStatus;
@@ -111,6 +126,9 @@ class RankedOpportunity {
         targetLabel: base.targetLabel,
         projectedR: base.projectedR,
         dataFreshness: base.dataFreshness,
+        displayFreshness: base.displayFreshness,
+        executionFreshness: base.executionFreshness,
+        marketClosed: base.marketClosed,
         rvolStatus: base.rvolStatus,
         vwap: base.vwap,
         vwapStatus: base.vwapStatus,
@@ -162,11 +180,9 @@ class RankedOpportunity {
       executionQuality: b.breakdownQuality,
       tradeLifecycle: b.bearishRegime,
       velocityTrend: 'DECAYING',
-      rvol: 1.0,
       stopLabel: '—',
       targetLabel: '—',
       projectedR: '—',
-      dataFreshness: 'LIVE',
       putAssist: PutAssistAdvisory(
         active: true,
         bearishBias: b.bearishBias,
@@ -208,11 +224,14 @@ class RankedOpportunity {
       executionQuality: j['executionQuality'] as String? ?? 'MEDIUM',
       tradeLifecycle: j['tradeLifecycle'] as String? ?? 'DEVELOPING',
       velocityTrend: j['velocityTrend'] as String? ?? 'FLATTENING',
-      rvol: (j['rvol'] as num?)?.toDouble() ?? 1.0,
+      rvol: (j['rvol'] as num?)?.toDouble(),
       stopLabel: j['stopLabel'] as String? ?? '—',
       targetLabel: j['targetLabel'] as String? ?? '—',
       projectedR: j['projectedR'] as String? ?? '—',
-      dataFreshness: j['dataFreshness'] as String? ?? 'LIVE',
+      dataFreshness: j['dataFreshness'] as String? ?? '',
+      displayFreshness: j['displayFreshness'] as String?,
+      executionFreshness: j['executionFreshness'] as String?,
+      marketClosed: j['marketClosed'] as bool?,
       rvolStatus: j['rvolStatus'] as String?,
       vwap: (j['vwap'] as num?)?.toDouble(),
       vwapStatus: j['vwapStatus'] as String?,

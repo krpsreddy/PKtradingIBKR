@@ -160,8 +160,8 @@ class PnlSummary {
 
   final double? unrealizedSumR;
   final double? realizedSumR;
-  final int openPositions;
-  final int closedToday;
+  final int? openPositions;
+  final int? closedToday;
   final double? avgRealizedR;
   final int? continuationCaptures;
   final String? snapshotStatus;
@@ -172,8 +172,8 @@ class PnlSummary {
   factory PnlSummary.fromJson(Map<String, dynamic> j) => PnlSummary(
         unrealizedSumR: (j['unrealizedSumR'] as num?)?.toDouble(),
         realizedSumR: (j['realizedSumR'] as num?)?.toDouble(),
-        openPositions: (j['openPositions'] as num?)?.toInt() ?? 0,
-        closedToday: (j['closedToday'] as num?)?.toInt() ?? 0,
+        openPositions: (j['openPositions'] as num?)?.toInt(),
+        closedToday: (j['closedToday'] as num?)?.toInt(),
         avgRealizedR: (j['avgRealizedR'] as num?)?.toDouble(),
         continuationCaptures: (j['continuationCaptures'] as num?)?.toInt(),
         snapshotStatus: j['snapshotStatus'] as String?,

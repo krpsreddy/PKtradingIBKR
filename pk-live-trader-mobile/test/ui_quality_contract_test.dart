@@ -53,6 +53,28 @@ void main() {
     expect(opp.priceSource, 'LAST_COMPLETED_BAR');
     expect(opp.quoteFreshness, 'DELAYED');
     expect(opp.dataFreshness, 'LAST_SESSION_CLOSE');
+    expect(opp.sessionFreshnessLabel, 'LAST_SESSION_CLOSE');
+  });
+
+  test('null RVOL stays null and display freshness wins', () {
+    final opp = RankedOpportunity.fromJson({
+      'symbol': 'NVDA',
+      'rvol': null,
+      'rvolStatus': 'INSUFFICIENT_HISTORY',
+      'dataFreshness': 'STALE',
+      'displayFreshness': 'LAST_SESSION_CLOSE',
+      'executionFreshness': 'STALE',
+      'quoteFreshness': 'MISSING',
+      'vwapStatus': 'VWAP_UNAVAILABLE',
+      'vwapReason': 'NO_BARS',
+      'marketClosed': true,
+    });
+    expect(opp.rvol, isNull);
+    expect(opp.rvolStatus, 'INSUFFICIENT_HISTORY');
+    expect(opp.sessionFreshnessLabel, 'LAST_SESSION_CLOSE');
+    expect(opp.executionFreshness, 'STALE');
+    expect(opp.marketClosed, isTrue);
+    expect(opp.vwap, isNull);
   });
 
   test('entry-price fraction stays distinct from R', () {

@@ -231,7 +231,7 @@ class _SwingBestTab extends StatelessWidget {
     return RefreshIndicator(
       onRefresh: onRefresh,
       child: ListView(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 48),
         physics: const AlwaysScrollableScrollPhysics(),
         children: [
           const Text(
@@ -289,7 +289,7 @@ class _SwingDirectionTab extends StatelessWidget {
     return RefreshIndicator(
       onRefresh: onRefresh,
       child: ListView(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 48),
         physics: const AlwaysScrollableScrollPhysics(),
         children: [
           SwingCollapsibleSections(

@@ -7,7 +7,7 @@ class RuntimeControls {
     required this.backgroundHydrationEnabled,
     required this.backgroundHydrationPending,
     this.killSwitchActive = false,
-    this.bearishAssistMode = 'LONG_PLUS_PUT_ASSIST',
+    this.bearishAssistMode = 'LONG_ONLY',
   });
 
   final bool scanningEnabled;
@@ -73,7 +73,7 @@ class RuntimeControls {
   }
 
   factory RuntimeControls.fromJson(Map<String, dynamic> j) => RuntimeControls(
-        scanningEnabled: j['scanningEnabled'] as bool? ?? true,
+        scanningEnabled: j['scanningEnabled'] as bool? ?? false,
         telegramEnabled: j['telegramEnabled'] as bool? ?? false,
         autoExecutionEnabled: j['autoExecutionEnabled'] as bool? ?? false,
         executionMode: j['executionMode'] as String? ?? 'OFF',
@@ -83,7 +83,7 @@ class RuntimeControls {
             (j['backgroundHydrationPending'] as num?)?.toInt() ?? 0,
         killSwitchActive: j['killSwitchActive'] as bool? ?? false,
         bearishAssistMode:
-            j['bearishAssistMode'] as String? ?? 'LONG_PLUS_PUT_ASSIST',
+            j['bearishAssistMode'] as String? ?? 'LONG_ONLY',
       );
 
   Map<String, dynamic> toPatchJson() => {

@@ -28,6 +28,23 @@ void main() {
     expect(next.scanningEnabled, isFalse);
   });
 
+  test('a missing runtime payload does not turn SCAN or PUT ASSIST on', () {
+    final parsed = RuntimeControls.fromJson(<String, dynamic>{});
+    expect(parsed.scanningEnabled, isFalse);
+    expect(parsed.bearishAssistMode, 'LONG_ONLY');
+    expect(parsed.putAssistEnabled, isFalse);
+  });
+
+  test('LONG_ONLY is off and LONG_PLUS_PUT_ASSIST is on', () {
+    final off = RuntimeControls.fromJson({'bearishAssistMode': 'LONG_ONLY', 'scanningEnabled': false});
+    final on = RuntimeControls.fromJson({
+      'bearishAssistMode': 'LONG_PLUS_PUT_ASSIST',
+      'scanningEnabled': false,
+    });
+    expect(off.putAssistEnabled, isFalse);
+    expect(on.putAssistEnabled, isTrue);
+  });
+
   test('null P&L sums stay dashes and zero stays zero', () {
     final missing = PnlSummary.fromJson({});
     expect(formatR(missing.unrealizedSumR), '—');
@@ -35,5 +52,8 @@ void main() {
     final zero = PnlSummary.fromJson({'unrealizedSumR': 0, 'realizedSumR': 0});
     expect(formatR(zero.unrealizedSumR), '0.000');
     expect(formatR(zero.realizedSumR), '0.000');
+    final unavailable = PnlSummary.fromJson({'snapshotStatus': 'UNAVAILABLE'});
+    expect(unavailable.openPositions, isNull);
+    expect(unavailable.closedToday, isNull);
   });
 }

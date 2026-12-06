@@ -30,7 +30,7 @@ class PnlScreen extends ConsumerWidget {
     return RefreshIndicator(
       onRefresh: () => ref.read(liveTerminalProvider.notifier).refreshNow(),
       child: ListView(
-        padding: const EdgeInsets.all(PkTheme.screenPad),
+        padding: const EdgeInsets.fromLTRB(PkTheme.screenPad, PkTheme.screenPad, PkTheme.screenPad, 48),
         physics: const AlwaysScrollableScrollPhysics(),
         children: [
         const Text('LIVE P&L', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: PkTheme.muted, letterSpacing: 1.2)),
@@ -52,11 +52,11 @@ class PnlScreen extends ConsumerWidget {
           _PnlCell('Avg realized R', _money(analytics?.avgRealizedR ?? pnl?.avgRealizedR, pnl?.snapshotStatus, (n) => formatR(n))),
         ),
         _Pair(
-          _PnlCell('Open positions', '${pnl?.openPositions ?? 0}'),
-          _PnlCell('Closed today', '${pnl?.closedToday ?? 0}'),
+          _PnlCell('Open positions', _count(pnl?.openPositions)),
+          _PnlCell('Closed today', _count(pnl?.closedToday)),
         ),
         _Pair(
-          _PnlCell('Continuation captures', '${pnl?.continuationCaptures ?? 0}'),
+          _PnlCell('Continuation captures', _count(pnl?.continuationCaptures)),
           _PnlCell('Closed (all-time)', '${analytics?.closedCount ?? 0}'),
         ),
         _Pair(
@@ -78,6 +78,14 @@ class PnlScreen extends ConsumerWidget {
       ),
     );
   }
+}
+
+String _count(int? value) => value == null ? '—' : '$value';
+
+String _wrappedLabel(String label) {
+  final split = label.indexOf(' (');
+  if (split < 0) return label;
+  return '${label.substring(0, split)}\n${label.substring(split + 1)}';
 }
 
 String _money(num? value, String? status, String Function(num value) format) {
@@ -122,7 +130,10 @@ class _PnlCell extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(label, style: const TextStyle(fontSize: 11, color: PkTheme.muted)),
+            Text(
+              _wrappedLabel(label),
+              style: const TextStyle(fontSize: 11, height: 1.25, color: PkTheme.muted),
+            ),
             const SizedBox(height: 2),
             Text(value, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: color ?? PkTheme.text)),
           ],

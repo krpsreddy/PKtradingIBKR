@@ -15,7 +15,7 @@ class SwingPortfolioScreen extends ConsumerWidget {
     return RefreshIndicator(
       onRefresh: () => ref.read(swingPortfolioProvider.notifier).rebuild(),
       child: ListView(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 48),
         physics: const AlwaysScrollableScrollPhysics(),
         children: [
           Row(

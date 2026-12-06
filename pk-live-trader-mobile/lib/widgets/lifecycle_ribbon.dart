@@ -22,37 +22,33 @@ class LifecycleRibbon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final active = activePhase.toUpperCase();
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: _phases.map((p) {
-          final on = p == active;
-          final color = _phaseColor(p, on);
-          return Padding(
-            padding: const EdgeInsets.only(right: 4),
-            child: Container(
-              padding: EdgeInsets.symmetric(
-                horizontal: compact ? 5 : 6,
-                vertical: compact ? 3 : 4,
-              ),
-              decoration: BoxDecoration(
-                color: on ? color.withValues(alpha: 0.2) : PkTheme.bg,
-                borderRadius: BorderRadius.circular(4),
-                border: Border.all(color: on ? color : PkTheme.border),
-              ),
-              child: Text(
-                p.replaceAll('_', ' '),
-                style: TextStyle(
-                  fontSize: compact ? 7 : 8,
-                  fontWeight: on ? FontWeight.w800 : FontWeight.w500,
-                  color: on ? color : PkTheme.muted,
-                  letterSpacing: 0.3,
-                ),
-              ),
+    return Wrap(
+      spacing: 4,
+      runSpacing: 4,
+      children: _phases.map((p) {
+        final on = p == active;
+        final color = _phaseColor(p, on);
+        return Container(
+          padding: EdgeInsets.symmetric(
+            horizontal: compact ? 5 : 6,
+            vertical: compact ? 3 : 4,
+          ),
+          decoration: BoxDecoration(
+            color: on ? color.withValues(alpha: 0.2) : PkTheme.bg,
+            borderRadius: BorderRadius.circular(4),
+            border: Border.all(color: on ? color : PkTheme.border),
+          ),
+          child: Text(
+            p.replaceAll('_', ' '),
+            style: TextStyle(
+              fontSize: compact ? 8 : 9,
+              fontWeight: on ? FontWeight.w800 : FontWeight.w500,
+              color: on ? color : PkTheme.muted,
+              letterSpacing: 0.2,
             ),
-          );
-        }).toList(),
-      ),
+          ),
+        );
+      }).toList(),
     );
   }
 

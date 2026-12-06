@@ -43,7 +43,7 @@ class _ScannerV2ScreenState extends ConsumerState<ScannerV2Screen> {
     final sections = uniqueSections(view.status?.rows ?? const []);
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 48),
       children: [
         _Header(dotKind: view.dotKind, dotLabel: view.dotLabel),
         const SizedBox(height: 12),
@@ -896,8 +896,6 @@ class _ResultRow extends StatelessWidget {
                           scannerRowStatusLine(row)!,
                           style: const TextStyle(
                               fontSize: 9, color: PkTheme.muted),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
                         ),
                       ],
                       if (row.section != null)
@@ -910,10 +908,8 @@ class _ResultRow extends StatelessWidget {
                 Expanded(
                   flex: 3,
                   child: Text(
-                    row.pattern ?? '—',
-                    style: const TextStyle(fontSize: 11, color: PkTheme.text),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
+                    (row.pattern ?? '—').replaceAll('_', ' '),
+                    style: const TextStyle(fontSize: 11, height: 1.25, color: PkTheme.text),
                   ),
                 ),
                 Expanded(
