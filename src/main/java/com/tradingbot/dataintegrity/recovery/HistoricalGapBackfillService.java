@@ -23,6 +23,9 @@ public class HistoricalGapBackfillService {
 
     private final Map<String, CompletableFuture<Integer>> pending = new ConcurrentHashMap<>();
 
+    /** Production wait is 90s. Tests in this package set a shorter value to simulate timeout. */
+    long awaitTimeoutSeconds = 90;
+
     /**
      * Request short historical window via IBKR {@code reqHistoricalData}.
      *
@@ -47,7 +50,7 @@ public class HistoricalGapBackfillService {
         }
         ibkrClientService.fireRecoveryHistoricalRequest(jobOpt.get(), durationMinutes);
         try {
-            return future.get(90, TimeUnit.SECONDS);
+            return future.get(awaitTimeoutSeconds, TimeUnit.SECONDS);
         } catch (Exception e) {
             log.warn("Recovery backfill timeout for {}: {}", sym, e.getMessage());
             pending.remove(sym);

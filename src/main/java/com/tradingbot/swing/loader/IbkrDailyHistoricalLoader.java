@@ -6,7 +6,7 @@ import com.ib.client.Decimal;
 import com.tradingbot.config.SwingDailyProperties;
 import com.tradingbot.ibkr.HistoricalDataService;
 import com.tradingbot.ibkr.IBKRClientService;
-import com.tradingbot.services.MarketTime;
+import com.tradingbot.services.NyseSessionCalendar;
 import com.tradingbot.swing.daily.DailyCandle;
 import com.tradingbot.swing.daily.DailyCandleSource;
 import com.tradingbot.swing.storage.DailyCandleStorageService;
@@ -147,6 +147,7 @@ public class IbkrDailyHistoricalLoader {
             return 0;
         }
         List<DailyCandle> sorted = bars.stream()
+                .filter(c -> c != null && c.getDate() != null && NyseSessionCalendar.isTradingDayDate(c.getDate()))
                 .sorted(Comparator.comparing(DailyCandle::getDate))
                 .toList();
         return storageService.saveAllIgnoreDuplicate(sorted);
@@ -177,7 +178,8 @@ public class IbkrDailyHistoricalLoader {
                 return null;
             }
         }
-        return MarketTime.nowLocal().toLocalDate();
+        log.warn("Could not parse daily bar time '{}' — bar not stored", raw);
+        return null;
     }
 
     private static long parseVolume(Decimal volume) {

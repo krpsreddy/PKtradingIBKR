@@ -6,6 +6,7 @@ import com.ib.client.Decimal;
 import com.tradingbot.config.TradingProperties;
 import com.tradingbot.models.Candle;
 import com.tradingbot.candle.CandleWriteService;
+import com.tradingbot.services.MarketCalendar;
 import com.tradingbot.services.MarketTime;
 import com.tradingbot.services.TradingPipelineService;
 import com.tradingbot.symbol.SymbolContextRegistry;
@@ -151,8 +152,18 @@ public class HistoricalDataService {
         if (symbol == null || bar == null) {
             return;
         }
-        pendingByReqId.computeIfAbsent(reqId, k -> new ArrayList<>())
-                .add(toCandle(bar, symbol));
+        Candle candle = toCandle(bar, symbol);
+        if (candle == null) {
+            return;
+        }
+        // Recovery only. A bar that is not an NYSE 5-minute session slot is missing data, not a candle.
+        // Batch preload is unchanged. The parsed time is Eastern wall clock (MarketTime).
+        if (recoveryDurationByReqId.containsKey(reqId)
+                && MarketCalendar.slotOf(MarketTime.toMarketZoned(candle.getOpenTime())) < 0) {
+            log.warn("Recovery skipped non-session bar {} {}", symbol, candle.getOpenTime());
+            return;
+        }
+        pendingByReqId.computeIfAbsent(reqId, k -> new ArrayList<>()).add(candle);
     }
 
     void onHistoricalDataEnd(int reqId) {
@@ -237,6 +248,9 @@ public class HistoricalDataService {
 
     private Candle toCandle(Bar bar, String symbol) {
         LocalDateTime openTime = parseBarTime(bar.time());
+        if (openTime == null) {
+            return null;
+        }
         int minutes = tradingProperties.getCandleMinutes();
 
         return Candle.builder()
@@ -252,9 +266,14 @@ public class HistoricalDataService {
                 .build();
     }
 
+    /**
+     * Null when the broker time is blank or not {@code yyyyMMdd HH:mm:ss}.
+     * The bar is then dropped. It is not stamped with {@link MarketTime#nowLocal()},
+     * which would mix the live clock into a historical candle.
+     */
     private LocalDateTime parseBarTime(String raw) {
         if (raw == null || raw.isBlank()) {
-            return MarketTime.nowLocal();
+            return null;
         }
         String normalized = raw.trim();
         if (normalized.length() >= 17) {
@@ -263,8 +282,8 @@ public class HistoricalDataService {
         try {
             return LocalDateTime.parse(normalized, BAR_TIME);
         } catch (DateTimeParseException e) {
-            log.warn("Could not parse bar time '{}', using market now", raw);
-            return MarketTime.nowLocal();
+            log.warn("Could not parse bar time '{}' — bar not stored", raw);
+            return null;
         }
     }
 
