@@ -56,7 +56,7 @@ public class RegimeReliabilityLearningEngine {
         scheduleRefresh("scheduled");
     }
 
-    public int rankingModifier(String regime, MarketStructureAssessment market, double rvol, String sessionPeriod) {
+    public int rankingModifier(String regime, MarketStructureAssessment market, Double rvol, String sessionPeriod) {
         RegimeReliabilityProfile p = profileFor(regime);
         if (p.sampleSize() < 3) {
             return 0;
@@ -65,7 +65,7 @@ public class RegimeReliabilityLearningEngine {
         int mod = p.rankingModifier();
         if (market != null) {
             if (regime != null && regime.toUpperCase(Locale.US).contains("CONTINUATION")) {
-                if (market.primary() == MarketEnvironmentState.TREND_DAY_BULL && rvol >= 2.0) {
+                if (market.primary() == MarketEnvironmentState.TREND_DAY_BULL && rvol != null && rvol >= 2.0) {
                     mod += 6;
                 }
                 if (market.tags().contains(MarketEnvironmentState.CHOP)

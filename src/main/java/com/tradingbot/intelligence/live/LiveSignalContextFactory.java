@@ -2,6 +2,7 @@ package com.tradingbot.intelligence.live;
 
 import com.tradingbot.api.dto.IndicatorDto;
 import com.tradingbot.intelligence.snapshot.IntelligenceSignalContext;
+import com.tradingbot.scanner.rvol.SameTimeRvol;
 import com.tradingbot.symbol.SymbolContext;
 import org.springframework.stereotype.Component;
 
@@ -20,10 +21,7 @@ public class LiveSignalContextFactory {
     public IntelligenceSignalContext fromSymbolContext(SymbolContext ctx) {
         String sym = ctx.getSymbol();
         IndicatorDto ind = ctx.getLatestIndicators();
-        Double rvol = firstNonNull(
-                ctx.getRelativeVolume(),
-                ctx.getLiveEstimatedRvol(),
-                ind != null ? ind.getRelativeVolume() : null);
+        Double rvol = SameTimeRvol.OK.equals(ctx.getRvolStatus()) ? ctx.getRelativeVolume() : null;
         Double vwapDist = vwapDistancePct(ctx, ind);
         Double trendAlign = trendAlignment(ctx, ind);
         String regime = mapMarketRegime(ctx);
@@ -66,7 +64,8 @@ public class LiveSignalContextFactory {
             return null;
         }
         if (vwap <= 0) return null;
-        return ((price - vwap) / vwap) * 100.0;
+        // Fraction, matching the scoring thresholds (0.005 is 0.5 percent). Not percent points.
+        return (price - vwap) / vwap;
     }
 
     private static Double trendAlignment(SymbolContext ctx, IndicatorDto ind) {
@@ -76,16 +75,19 @@ public class LiveSignalContextFactory {
         }
         if ("bullish".equalsIgnoreCase(ctx.getTrend())) return 72.0;
         if ("bearish".equalsIgnoreCase(ctx.getTrend())) return 28.0;
-        return 50.0;
+        return null;
     }
 
     private static String mapMarketRegime(SymbolContext ctx) {
-        String trend = ctx.getTrend() != null ? ctx.getTrend().toLowerCase() : "neutral";
         String lifecycle = ctx.getLifecycleState() != null ? ctx.getLifecycleState().toUpperCase() : "";
         if (lifecycle.contains("EXHAUST")) return "EXHAUSTION";
+        String trend = ctx.getTrend();
+        if (trend == null || trend.isBlank()) return null;
+        trend = trend.toLowerCase();
         if ("bullish".equals(trend)) return "TREND_UP";
         if ("bearish".equals(trend)) return "TREND_DOWN";
-        return "CHOP";
+        if ("neutral".equals(trend)) return "CHOP";
+        return null;
     }
 
     private static Double resolveBaselineVolume(SymbolContext ctx, IndicatorDto ind) {
@@ -99,13 +101,6 @@ public class LiveSignalContextFactory {
         }
         if (ind != null && ind.getAvgVolume() > 0) {
             return (double) ind.getAvgVolume();
-        }
-        return null;
-    }
-
-    private static Double firstNonNull(Double... values) {
-        for (Double v : values) {
-            if (v != null && !v.isNaN()) return v;
         }
         return null;
     }

@@ -11,7 +11,7 @@ public record QueuedOpportunity(
         int conviction,
         int dominance,
         int persistence,
-        double rvol,
+        Double rvol,
         String executionQuality,
         String tradeLifecycle,
         String velocityTrend,

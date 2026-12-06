@@ -37,7 +37,7 @@ public class DailySymbolIntelligenceService {
         String sym = symbol.toUpperCase();
         DailyTrendMetrics m = trendComputationEngine.compute(sym, null, null);
         if (!m.valid()) {
-            return DailyIntelligenceDtos.DailySymbolIntelligenceDto.invalid(sym);
+            return DailyIntelligenceDtos.DailySymbolIntelligenceDto.invalid(sym, m.regimeSummary());
         }
 
         List<DailyCandle> candles = candleRepository.findBySymbolOrderByDateAsc(sym);

@@ -20,6 +20,7 @@ public class BearishLongSuppressionEngine {
                 && signals.breakdownAcceleration() >= 52;
 
         boolean distributionBlock = signals.distributionPersistence() >= 50
+                && signals.downsideRvol() != null
                 && signals.downsideRvol() >= 2.0;
 
         boolean failedBreakoutEnv = signals.market() != null

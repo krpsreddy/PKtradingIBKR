@@ -11,7 +11,7 @@ public record BearishStructureSignals(
         int rejectionPersistence,
         int breakdownAcceleration,
         int distributionPersistence,
-        double downsideRvol,
+        Double downsideRvol,
         int squeezeRiskScore,
         boolean failedReclaim,
         boolean vwapRejected,

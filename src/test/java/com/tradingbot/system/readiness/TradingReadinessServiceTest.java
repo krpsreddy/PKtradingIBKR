@@ -142,7 +142,10 @@ class TradingReadinessServiceTest {
                 80, 5, 120, 70, 60, 75,
                 List.of(), "ZONE", "LOW", false, false,
                 System.currentTimeMillis(), "HIGH", "ACTIVE", "RISING",
-                2.5, "STOP", "TARGET", "2R", "LIVE", 0, true, 0, null, null);
+                2.5, "STOP", "TARGET", "2R", "LIVE", 0, true, 0, null, null,
+                null, null, null, null,
+                com.tradingbot.scanner.contract.ScannerVersions.RANKING_ALGORITHM,
+                com.tradingbot.scanner.contract.ScannerVersions.RANKED_CONTRACT);
     }
 
     private void stubOps(

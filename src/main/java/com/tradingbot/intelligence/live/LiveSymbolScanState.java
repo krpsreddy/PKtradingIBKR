@@ -1,5 +1,8 @@
 package com.tradingbot.intelligence.live;
 
+import com.tradingbot.scanner.contract.RankingInput;
+import com.tradingbot.scanner.ranking.DominanceRankingV1;
+
 /** In-memory rolling state per symbol for live dominance / velocity. */
 public final class LiveSymbolScanState {
 
@@ -20,17 +23,17 @@ public final class LiveSymbolScanState {
     }
 
     public void update(String sessionKey, int conviction, int expansion, int persistence, double rvol) {
+        update(sessionKey, conviction, expansion, persistence, Double.valueOf(rvol));
+    }
+
+    public void update(String sessionKey, int conviction, int expansion, int persistence, Double rvol) {
         if (!sessionKey.equals(this.sessionKey)) {
             resetForSession(sessionKey);
         }
         convictionVelocity = conviction - lastConviction;
         lastConviction = conviction;
-        int rvolBoost = rvol >= 2.5 ? 12 : (rvol >= 1.5 ? 6 : 0);
-        dominanceScore = conviction
-                + Math.max(0, convictionVelocity) * 2
-                + expansion / 4
-                + persistence / 5
-                + rvolBoost;
+        dominanceScore = new DominanceRankingV1().score(new RankingInput(
+                conviction, convictionVelocity, expansion, persistence, rvol)).score();
         lastEvalMs = System.currentTimeMillis();
     }
 

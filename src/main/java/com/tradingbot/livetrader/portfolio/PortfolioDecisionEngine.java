@@ -145,10 +145,13 @@ public class PortfolioDecisionEngine {
         if (opp.persistenceSeconds() < MIN_PERSISTENCE) {
             return "Persistence " + opp.persistenceSeconds() + "s < " + MIN_PERSISTENCE + "s";
         }
-        if (opp.rvol() < MIN_RVOL) {
+        if (opp.rvol() == null || opp.rvol() < MIN_RVOL) {
             return "RVOL " + opp.rvol() + " < " + MIN_RVOL;
         }
         if (!opp.marketAligned()) return "Weak market alignment";
+        if (Boolean.TRUE.equals(opp.marketClosed())) {
+            return "Market closed";
+        }
         if ("STALE".equals(opp.dataFreshness()) || "DELAYED".equals(opp.dataFreshness())) {
             return "Data freshness " + opp.dataFreshness();
         }
@@ -177,8 +180,9 @@ public class PortfolioDecisionEngine {
         if (opp.conviction() < MIN_CONVICTION) return false;
         if (opp.dominanceScore() < MIN_DOMINANCE) return false;
         if (opp.persistenceSeconds() < MIN_PERSISTENCE) return false;
-        if (opp.rvol() < MIN_RVOL) return false;
+        if (opp.rvol() == null || opp.rvol() < MIN_RVOL) return false;
         if (!opp.marketAligned()) return false;
+        if (Boolean.TRUE.equals(opp.marketClosed())) return false;
         if ("STALE".equals(opp.dataFreshness()) || "DELAYED".equals(opp.dataFreshness())) return false;
 
         String lifecycle = opp.tradeLifecycle() != null ? opp.tradeLifecycle().toUpperCase(Locale.US) : "";
@@ -204,9 +208,10 @@ public class PortfolioDecisionEngine {
         if (intelBlock != null) return intelBlock;
         if (!ibkrClientService.isConnected()) return "IBKR disconnected";
         if (!ibkrClientService.isReadyForOrders()) return "IBKR not ready";
+        if (Boolean.TRUE.equals(opp.marketClosed())) return "Market closed";
         if ("STALE".equals(opp.dataFreshness())) return "Stale quote";
         if ("DELAYED".equals(opp.dataFreshness())) return "Delayed data";
-        if (opp.rvol() < MIN_RVOL) return "RVOL too low";
+        if (opp.rvol() == null || opp.rvol() < MIN_RVOL) return "RVOL too low";
         if (!opp.marketAligned()) return "Weak market alignment";
         if (market != null && market.getMarketEmotion() != null) {
             String label = market.getMarketEmotion().getLabel();

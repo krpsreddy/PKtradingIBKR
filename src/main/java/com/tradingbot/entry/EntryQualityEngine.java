@@ -19,7 +19,7 @@ public class EntryQualityEngine {
             int conviction,
             int dominance,
             int persistenceSec,
-            double rvol,
+            Double rvol,
             int velocity,
             int expansion,
             int exhaustion,
@@ -32,7 +32,9 @@ public class EntryQualityEngine {
         score += conviction / 5;
         score += dominance / 10;
         score += Math.min(20, persistenceSec / 4);
-        score += rvol >= 2.5 ? 14 : rvol >= 1.8 ? 10 : rvol >= 1.2 ? 4 : -8;
+        if (rvol != null) {
+            score += rvol >= 2.5 ? 14 : rvol >= 1.8 ? 10 : rvol >= 1.2 ? 4 : -8;
+        }
         score += velocity > 6 ? 8 : velocity < -5 ? -10 : 0;
         score += expansion / 10;
         score -= exhaustion / 5;
@@ -61,9 +63,11 @@ public class EntryQualityEngine {
         } else if (dominance < 85 || persistenceSec < 35) {
             state = EntryQualityState.WEAK_STRUCTURE;
             score -= 15;
-        } else if (rvol < 1.0) {
+        } else if (rvol != null && rvol < 1.0) {
             state = EntryQualityState.LOW_PARTICIPATION;
             score -= 14;
+        } else if (rvol == null) {
+            state = EntryQualityState.WEAK_STRUCTURE;
         } else if (conviction >= 82 && dominance >= 125 && persistenceSec >= 70 && rvol >= 2.2) {
             state = EntryQualityState.IDEAL;
             score += 10;

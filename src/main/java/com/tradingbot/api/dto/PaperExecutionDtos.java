@@ -129,6 +129,11 @@ public final class PaperExecutionDtos {
         BigDecimal avgRealizedR;
         BigDecimal avgMfeR;
         BigDecimal avgMaeR;
+        Integer closedToday;
+        Integer excursionSampleCount;
+        String excursionUnit;
+        String excursionBasis;
+        java.util.List<String> excursionExcludedStatuses;
     }
 
     @Value

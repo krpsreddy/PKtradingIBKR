@@ -24,6 +24,10 @@ import java.time.Instant;
 @RequiredArgsConstructor
 public class PaperExecutionTelemetryService {
 
+    public static BigDecimal rvolColumn(Double rvol) {
+        return rvol == null ? null : BigDecimal.valueOf(rvol).setScale(3, RoundingMode.HALF_UP);
+    }
+
     private final ExecutionTelemetryRepository repository;
     private final MarketSessionClock sessionClock;
 
@@ -48,7 +52,7 @@ public class PaperExecutionTelemetryService {
                 .conviction(opp.conviction())
                 .dominance(opp.dominanceScore())
                 .persistence(opp.persistenceSeconds())
-                .rvol(BigDecimal.valueOf(opp.rvol()).setScale(3, RoundingMode.HALF_UP))
+                .rvol(rvolColumn(opp.rvol()))
                 .velocity(opp.convictionVelocity())
                 .lifecycle(opp.tradeLifecycle())
                 .executionQuality(opp.executionQuality())

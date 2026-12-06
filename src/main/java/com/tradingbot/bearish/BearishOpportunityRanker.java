@@ -40,7 +40,7 @@ public class BearishOpportunityRanker {
         if (signals.rejectionPersistence() >= 55) { score += 22; }
         if (signals.breakdownAcceleration() >= 52) { score += 20; }
         if (signals.distributionPersistence() >= 50) { score += 14; }
-        if (signals.downsideRvol() >= 1.5) { score += 10; }
+        if (signals.downsideRvol() != null && signals.downsideRvol() >= 1.5) { score += 10; }
         if (environment == BearishEnvironment.FAVORABLE) { score += 12; }
         score -= signals.squeezeRiskScore() / 4;
         if (environment == BearishEnvironment.HOSTILE) score -= 25;

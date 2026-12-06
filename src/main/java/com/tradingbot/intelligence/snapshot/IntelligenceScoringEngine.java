@@ -324,8 +324,10 @@ public class IntelligenceScoringEngine {
     }
 
     private static int regimeBoost(String regime) {
-        if (regime == null) return 0;
-        if ("TREND".equalsIgnoreCase(regime)) return 10;
+        if (regime == null || regime.isBlank()) return 0;
+        if ("TREND_UP".equalsIgnoreCase(regime) || "TREND".equalsIgnoreCase(regime)) return 10;
+        if ("TREND_DOWN".equalsIgnoreCase(regime)) return 0;
+        if ("CHOP".equalsIgnoreCase(regime) || "CHOPPY".equalsIgnoreCase(regime)) return 0;
         if ("BREAKOUT".equalsIgnoreCase(regime)) return 8;
         return 0;
     }

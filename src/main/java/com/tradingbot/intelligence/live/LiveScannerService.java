@@ -13,6 +13,8 @@ import com.tradingbot.scanner.audit.ScannerMissedOpportunityAuditService;
 import com.tradingbot.scanner.regime.RegimeDecisionAuditService;
 import com.tradingbot.scanner.rvol.RvolHealthService;
 import com.tradingbot.scanner.rvol.RvolResolutionService;
+import com.tradingbot.scanner.session.FreshnessAlignment;
+import com.tradingbot.scanner.session.ScannerSessionFactsLoader;
 import com.tradingbot.services.TradingSymbolService;
 import com.tradingbot.symbol.SymbolContext;
 import com.tradingbot.symbol.SymbolContextRegistry;
@@ -21,7 +23,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -59,6 +60,8 @@ public class LiveScannerService {
     private final RegimeDecisionAuditService regimeDecisionAuditService;
     private final RvolHealthService rvolHealthService;
     private final RvolResolutionService rvolResolutionService;
+    private final ScanInputHydrator scanInputHydrator;
+    private final ScannerSessionFactsLoader sessionFactsLoader;
 
     private volatile ScannerSnapshotDto cachedSnapshot = emptySnapshot();
     private final AtomicInteger generation = new AtomicInteger(0);
@@ -140,13 +143,17 @@ public class LiveScannerService {
                 premarketIntelligenceService.refreshSymbol(sym);
             }
             SymbolContext ctx = symbolContextRegistry.getOrCreate(sym);
+            scanInputHydrator.hydrate(sym, ctx);
             rvolResolutionService.hydrateSymbolContext(sym, ctx);
             RealtimeRegimeEngine.LiveRegimeEvaluation eval = regimeEngine.evaluate(ctx);
             String rvolLabel = regimeEngine.rvolLabel(ctx, eval.context());
             ScannerOpportunityDto dto = LiveScannerOpportunityMapper.toOpportunity(
-                    sym, eval, window, rvolLabel);
+                    sym, eval, window, rvolLabel)
+                    .withPriceProvenance(
+                            ctx.getPriceAsOf() == null ? null : com.tradingbot.services.MarketTime.formatIso(ctx.getPriceAsOf()),
+                            ctx.getPriceSource());
 
-            double rvol = eval.context().rvol() != null ? eval.context().rvol() : 0;
+            Double rvol = eval.context().rvol();
             LiveSymbolScanState state = rollingCache.stateFor(sym);
             if (!executionSafetyIntegrator.freezeRegimeMutation()) {
                 int conviction = (int) Math.round(dto.convictionScore() * executionSafetyIntegrator.convictionMultiplier());
@@ -155,18 +162,19 @@ public class LiveScannerService {
                         rvol);
             }
 
-            ScannerOpportunityDto enriched = bearishOperationalService.enrichScanner(dto);
+            var sessionFacts = sessionFactsLoader.assess(sym, FreshnessAlignment.quoteFrom(ctx));
+            String executionFreshness = FreshnessAlignment.executionFreshness(
+                    ctx.getPriceSource(), ctx.getPriceAsOf(), com.tradingbot.services.MarketTime.nowLocal());
+            ScannerOpportunityDto enriched = bearishOperationalService.enrichScanner(dto)
+                    .withSessionFacts(sessionFacts, false, ctx.getRvolStatus(), executionFreshness);
             tickBySymbol.put(sym.toUpperCase(), new ScanTickContext(ctx, eval, state));
             opportunities.add(enriched);
         }
 
         double domMult = executionSafetyIntegrator.dominanceMultiplier();
-        opportunities.sort(Comparator
-                .comparingInt((ScannerOpportunityDto o) -> (int) Math.round(
-                        rollingCache.stateFor(o.symbol()).dominanceScore() * domMult)
-                        + premarketIntelligenceService.scannerRankBoost(o.symbol()))
-                .reversed()
-                .thenComparingInt(ScannerOpportunityDto::convictionScore).reversed());
+        opportunities.sort(ScannerRankOrder.byDominance(o -> (int) Math.round(
+                rollingCache.stateFor(o.symbol()).dominanceScore() * domMult)
+                + premarketIntelligenceService.scannerRankBoost(o.symbol())));
 
         for (ScannerOpportunityDto o : opportunities.stream().limit(8).toList()) {
             rollingCache.stateFor(o.symbol()).recordTopRank();
@@ -236,23 +244,14 @@ public class LiveScannerService {
         );
     }
 
-    /** Register watchlist symbol in memory only — no scan tick (used during bulk startup). */
-    public void registerSymbol(String symbol) {
-        if (symbol == null || symbol.isBlank()) {
+    public void onSymbolActivated(String symbol) {
+        if (replayRuntimeMode.isReplayActive()) {
+            symbolContextRegistry.getOrCreate(symbol);
             return;
         }
         symbolContextRegistry.getOrCreate(symbol);
-    }
-
-    /** Single-symbol activation (API toggle) — bootstrap IBKR data, refresh scan asynchronously. */
-    public void onSymbolActivated(String symbol) {
-        if (replayRuntimeMode.isReplayActive()) {
-            registerSymbol(symbol);
-            return;
-        }
-        registerSymbol(symbol);
         runtimeBootstrap.ensureBootstrapped(symbol);
-        requestRefreshIfStale(0);
+        refresh();
     }
 
     private static ScannerSnapshotDto emptySnapshot() {

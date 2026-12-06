@@ -65,6 +65,9 @@ class LiveSignalContextFactoryTest {
                 .timestamp("2026-06-01T10:00:00Z")
                 .build());
 
-        assertEquals(1_800_000.0, factory.fromSymbolContext(ctx).volatility());
+        IntelligenceSignalContext signal = factory.fromSymbolContext(ctx);
+        assertEquals(1_800_000.0, signal.volatility());
+        assertNull(signal.rvol());
+        assertNull(signal.marketRegime());
     }
 }

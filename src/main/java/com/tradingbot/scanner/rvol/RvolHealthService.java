@@ -37,7 +37,9 @@ public class RvolHealthService {
             TradingSymbol row = tradingSymbolService.findActive(sym).orElse(null);
             rows.add(inspect(sym, ctx, row));
         }
-        rows.sort(Comparator.comparingDouble(RvolHealthAuditDtos.RvolSymbolHealthRow::computedRvol));
+        rows.sort(Comparator.comparing(
+                RvolHealthAuditDtos.RvolSymbolHealthRow::computedRvol,
+                Comparator.nullsLast(Comparator.naturalOrder())));
         RvolHealthAuditDtos.RvolUniverseSummary summary = summarize(rows);
         failureGuard.update(summary);
         List<RvolHealthAuditDtos.ScannerHealthFlag> flags = buildFlags(summary, failureGuard.isFailsafeActive());
@@ -81,13 +83,15 @@ public class RvolHealthService {
 
         RegimeDecisionSnapshot audit = regimeAuditStore.latest(sym);
         boolean penaltyApplied = audit != null && audit.getRvolPenalty() > 0;
-        boolean wouldPenalize = resolved.computedRvol() > 0
-                && resolved.computedRvol() < PenaltyLegitimacyRules.RVOL_THRESHOLD;
+        Double computed = resolved.computedRvol();
+        boolean wouldPenalize = computed != null
+                && computed > 0
+                && computed < PenaltyLegitimacyRules.RVOL_THRESHOLD;
         if (audit == null) {
             penaltyApplied = wouldPenalize && !failureGuard.isFailsafeActive();
         }
 
-        RvolHealthState symbolState = symbolState(resolved.computedRvol(), hasLive, hasHist);
+        RvolHealthState symbolState = symbolState(computed, hasLive, hasHist);
 
         return new RvolHealthAuditDtos.RvolSymbolHealthRow(
                 sym,
@@ -103,6 +107,13 @@ public class RvolHealthService {
                 penaltyApplied,
                 symbolState
         );
+    }
+
+    public static RvolHealthState symbolState(Double rvol, boolean hasLive, boolean hasHistorical) {
+        if (rvol == null) {
+            return RvolHealthState.FAILED;
+        }
+        return symbolState(rvol.doubleValue(), hasLive, hasHistorical);
     }
 
     public static RvolHealthState symbolState(double rvol, boolean hasLive, boolean hasHistorical) {
@@ -126,13 +137,17 @@ public class RvolHealthService {
         int below = 0;
         int healthy = 0;
         for (var r : rows) {
-            if (r.computedRvol() <= 0.001) {
+            Double value = r.computedRvol();
+            if (value == null) {
+                continue;
+            }
+            if (value <= 0.001) {
                 zero++;
             }
-            if (r.computedRvol() < PenaltyLegitimacyRules.RVOL_THRESHOLD) {
+            if (value < PenaltyLegitimacyRules.RVOL_THRESHOLD) {
                 below++;
             }
-            if (r.computedRvol() >= PenaltyLegitimacyRules.RVOL_THRESHOLD) {
+            if (value >= PenaltyLegitimacyRules.RVOL_THRESHOLD) {
                 healthy++;
             }
         }
@@ -179,7 +194,10 @@ public class RvolHealthService {
         return Math.round(v * 10.0) / 10.0;
     }
 
-    private static double round2(double v) {
+    private static Double round2(Double v) {
+        if (v == null) {
+            return null;
+        }
         return Math.round(v * 100.0) / 100.0;
     }
 }

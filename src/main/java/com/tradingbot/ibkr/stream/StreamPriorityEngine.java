@@ -155,7 +155,7 @@ public class StreamPriorityEngine {
                     score -= 300;
                 }
             }
-            if (q != null && q.rvol() < 1.0) {
+            if (q != null && q.rvol() != null && q.rvol() < 1.0) {
                 score -= 300;
             }
 

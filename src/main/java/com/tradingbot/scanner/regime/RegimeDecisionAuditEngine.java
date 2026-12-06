@@ -56,7 +56,7 @@ public class RegimeDecisionAuditEngine {
     ) {
         IntelligenceScoringEngine.Scores s = eval.scores();
         IntelligenceScoringEngine.TriggerResult t = eval.trigger();
-        double rvol = rvolResolutionService.resolveFromLabel(enriched.rvolLabel(), ctx);
+        Double rvol = rvolResolutionService.resolveFromLabel(enriched.rvolLabel(), ctx);
         int dominance = state != null ? state.dominanceScore() : 0;
         int velocity = state != null ? state.convictionVelocity() : 0;
         int persistence = enriched.continuationPersistence();
@@ -105,7 +105,7 @@ public class RegimeDecisionAuditEngine {
 
         boolean bypassRvolPenalty = false;
         int rvolPenalty = 0;
-        if (rvol < PenaltyLegitimacyRules.RVOL_THRESHOLD) {
+        if (rvol != null && rvol < PenaltyLegitimacyRules.RVOL_THRESHOLD) {
             if (rvolDataFailureGuard.isFailsafeActive()) {
                 bypassRvolPenalty = true;
             } else {
@@ -152,7 +152,7 @@ public class RegimeDecisionAuditEngine {
         if (pmPenalty > 0) {
             penalties.add("Premarket " + formatPmState(pm.trendState()) + " penalty -" + pmPenalty);
         }
-        if (rvolPenalty > 0) {
+        if (rvolPenalty > 0 && rvol != null) {
             penalties.add("RVOL penalty -" + rvolPenalty + " (" + String.format(Locale.US, "%.2f", rvol) + " < 1.5)");
         } else if (bypassRvolPenalty) {
             penalties.add("RVOL penalty bypassed due to market-wide RVOL data failure");

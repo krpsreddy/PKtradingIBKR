@@ -53,7 +53,7 @@ public final class LiveScannerOpportunityMapper {
                 sym, opportunityType, traderAction, tone, badge, conviction,
                 expansion, persistence, triggerIntegrity, institutional, exhaustion, executionQuality,
                 entryZone, risk, whyNow.stream().limit(4).toList(), windowLabel, rvolLabel
-        );
+        ).withMeasured(eval.context().entryPrice(), eval.context().rvol());
     }
 
     private static int integrityFromScores(IntelligenceScoringEngine.Scores s) {

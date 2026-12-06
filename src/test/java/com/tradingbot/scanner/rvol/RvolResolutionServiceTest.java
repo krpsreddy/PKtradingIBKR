@@ -17,6 +17,7 @@ import java.time.LocalDateTime;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
@@ -45,11 +46,32 @@ class RvolResolutionServiceTest {
         SymbolContext ctx = new SymbolContext("AAPL");
         RvolResolved r = resolutionService.resolve("AAPL", ctx);
 
-        assertEquals(RvolSource.DAILY_CANDLE_20D, r.source());
+        assertEquals(RvolSource.NONE, r.source());
         assertEquals(26_848_054L, r.averageVolume20dUsed());
         assertEquals(26_848_054L, r.baselineVolumeUsed());
         assertEquals(5_000_000L, r.todayVolume());
-        assertEquals(5_000_000.0 / 26_848_054.0, r.computedRvol(), 0.0001);
+        assertNull(r.computedRvol());
+        assertEquals(SameTimeRvol.INSUFFICIENT_HISTORY, r.sufficiency());
+    }
+
+    @Test
+    void resolve_keepsCalculatedZeroDistinctFromMissing() {
+        when(dailyVolumeProfileService.getDailyVolumeProfile("AAPL"))
+                .thenReturn(new DailyVolumeProfile("AAPL", 10L, 10L, 5, 5, true));
+        when(tradingSymbolService.findActive("AAPL")).thenReturn(Optional.empty());
+        when(candleAggregatorService.getLiveSnapshot("AAPL")).thenReturn(Optional.empty());
+
+        SymbolContext ctx = new SymbolContext("AAPL");
+        ctx.setRelativeVolume(0.0);
+        ctx.setRvolStatus(SameTimeRvol.OK);
+        RvolResolved measured = resolutionService.resolve("AAPL", ctx);
+        assertEquals(0.0, measured.computedRvol());
+        assertEquals(RvolSource.COMPUTED_SESSION, measured.source());
+        assertEquals(SameTimeRvol.OK, measured.sufficiency());
+
+        assertNull(resolutionService.resolveFromLabel("2.5x", null));
+        ctx.setRvolStatus(SameTimeRvol.INSUFFICIENT_HISTORY);
+        assertNull(resolutionService.resolveFromLabel("2.5x", ctx));
     }
 
     @Test
@@ -65,7 +87,7 @@ class RvolResolutionServiceTest {
         resolutionService.hydrateSymbolContext("AAPL", ctx);
 
         assertEquals(10_000_000L, ctx.getDailyAvgVolume20d());
-        assertEquals("DAILY_CANDLE_20D", ctx.getRvolBaselineSource());
-        assertEquals(0.2, ctx.getRelativeVolume(), 0.01);
+        assertEquals(SameTimeRvol.INSUFFICIENT_HISTORY, ctx.getRvolBaselineSource());
+        assertEquals(null, ctx.getRelativeVolume());
     }
 }

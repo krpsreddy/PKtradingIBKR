@@ -16,7 +16,7 @@ public class DecisionNarrativeBuilder {
                 : "setup aligned";
         return String.format(Locale.US,
                 "Entered %s during %s after %s %s. "
-                        + "Persistence %d, dominance %d, velocity %s, RVOL %.1f. "
+                        + "Persistence %d, dominance %d, velocity %s, RVOL %s. "
                         + "VWAP %s, session %s. %s",
                 s.symbol(),
                 nullToDash(s.marketStructure()),
@@ -25,7 +25,7 @@ public class DecisionNarrativeBuilder {
                 s.persistence(),
                 s.dominance(),
                 nullToDash(s.velocityTrend()),
-                s.rvol(),
+                rvolText(s.rvol()),
                 nullToDash(s.vwapRelation()),
                 nullToDash(s.sessionPhase()),
                 why);
@@ -52,7 +52,7 @@ public class DecisionNarrativeBuilder {
         String verb = s.traceType() == DecisionTraceType.QUEUE ? "Queued" : "Rejected";
         return String.format(Locale.US,
                 "%s %s: %s (%s). Regime %s, structure %s, entry %s, "
-                        + "C=%d D=%d persist=%d RVOL=%.1f. Active=%s",
+                        + "C=%d D=%d persist=%d RVOL=%s. Active=%s",
                 verb,
                 s.symbol(),
                 nullToDash(s.rejectionCategory()),
@@ -63,7 +63,7 @@ public class DecisionNarrativeBuilder {
                 s.conviction(),
                 s.dominance(),
                 s.persistence(),
-                s.rvol(),
+                rvolText(s.rvol()),
                 s.activeSymbol() != null ? s.activeSymbol() : "none");
     }
 
@@ -90,5 +90,9 @@ public class DecisionNarrativeBuilder {
 
     private static String nullToDash(String v) {
         return v == null || v.isBlank() ? "—" : v;
+    }
+
+    private static String rvolText(Double rvol) {
+        return rvol == null ? "unavailable" : String.format(Locale.US, "%.1f", rvol);
     }
 }

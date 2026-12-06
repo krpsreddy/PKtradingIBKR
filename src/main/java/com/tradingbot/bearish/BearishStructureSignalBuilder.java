@@ -50,8 +50,8 @@ public class BearishStructureSignalBuilder {
             distribution += 18;
         }
 
-        double rvol = opp.rvol() > 0 ? opp.rvol() : 1.0;
-        int squeeze = clamp(20 + exhaustion / 3 + (rvol < 1.0 ? 15 : 0));
+        Double rvol = opp.rvol();
+        int squeeze = clamp(20 + exhaustion / 3 + (rvol != null && rvol < 1.0 ? 15 : 0));
 
         BearishBiasState state = lifecycleEngine.evaluate(
                 opp.conviction(), opp.dominanceScore(), opp.persistenceSeconds(),
@@ -86,8 +86,10 @@ public class BearishStructureSignalBuilder {
                 symbol, regime, "WATCH", "YELLOW", "", "DEVELOPING",
                 conviction, velocity, persistence, 50, 50, 100,
                 List.of(), "—", "LOW", false, degrading, System.currentTimeMillis(),
-                "MEDIUM", "PERSISTING", "FLAT", rvol, "—", "—", "—", "LIVE", 0,
-                true, System.currentTimeMillis(), null, null);
+                "MEDIUM", "PERSISTING", "FLAT", rvol, "—", "—", "—", "LAST_COMPLETED_BAR", 0,
+                true, System.currentTimeMillis(), null, null, null, null, null, null,
+                com.tradingbot.scanner.contract.ScannerVersions.RANKING_ALGORITHM,
+                com.tradingbot.scanner.contract.ScannerVersions.RANKED_CONTRACT);
         return build(stub, ctx, market, degrading ? 55 : 20);
     }
 

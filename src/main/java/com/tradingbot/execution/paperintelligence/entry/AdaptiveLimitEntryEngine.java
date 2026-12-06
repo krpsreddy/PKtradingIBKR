@@ -33,7 +33,7 @@ public class AdaptiveLimitEntryEngine {
             default -> atr * 0.12;
         };
         if (opp.convictionVelocity() > 8) offset += atr * 0.08;
-        if (opp.rvol() >= 2.5) offset += atr * 0.05;
+        if (opp.rvol() != null && opp.rvol() >= 2.5) offset += atr * 0.05;
 
         BigDecimal limit = BigDecimal.valueOf(referencePrice + offset).setScale(4, RoundingMode.HALF_UP);
         BigDecimal entryOffset = BigDecimal.valueOf(offset / referencePrice * 100).setScale(3, RoundingMode.HALF_UP);
@@ -66,7 +66,7 @@ public class AdaptiveLimitEntryEngine {
         int p = 72;
         if ("PULLBACK_CONTINUATION".equals(style)) p += 8;
         if ("PARABOLIC".equals(style)) p -= 18;
-        if (opp.rvol() >= 2) p += 6;
+        if (opp.rvol() != null && opp.rvol() >= 2) p += 6;
         if (opp.convictionVelocity() > 6) p -= 10;
         if (opp.degrading()) p -= 20;
         return Math.max(15, Math.min(95, p));
@@ -75,7 +75,7 @@ public class AdaptiveLimitEntryEngine {
     private static int slippageRisk(LiveTraderDtos.RankedOpportunityDto opp, String style) {
         int r = 30;
         if ("PARABOLIC".equals(style)) r += 25;
-        if (opp.rvol() < 1.2) r += 20;
+        if (opp.rvol() != null && opp.rvol() < 1.2) r += 20;
         if (opp.convictionVelocity() > 8) r += 15;
         return Math.min(100, r);
     }

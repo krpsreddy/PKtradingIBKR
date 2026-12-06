@@ -17,7 +17,6 @@ import com.tradingbot.scanner.rvol.RvolDataFailureGuard;
 import com.tradingbot.scanner.rvol.RvolHealthState;
 import com.tradingbot.services.MarketHoursService;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -28,7 +27,6 @@ import java.util.List;
 import java.util.Set;
 
 /** Phase 241 — single operational gate for autonomous paper trading. */
-@Slf4j
 @Service
 @RequiredArgsConstructor
 public class TradingReadinessService {
@@ -80,7 +78,7 @@ public class TradingReadinessService {
         String executionMode = resolveExecutionModeLabel();
 
         int qualifiedCount = qualifiedOpportunityCount();
-        int activePositions = safeActivePositionCount();
+        int activePositions = paperResearchService.activeRecords().size();
 
         Set<TradingBlockingReason> blockers = new LinkedHashSet<>();
         List<String> satisfied = new ArrayList<>();
@@ -213,14 +211,5 @@ public class TradingReadinessService {
             return "SIMULATION";
         }
         return "OFF";
-    }
-
-    private int safeActivePositionCount() {
-        try {
-            return paperResearchService.activeRecords().size();
-        } catch (Exception ex) {
-            log.warn("Active position count unavailable: {}", ex.getMessage());
-            return 0;
-        }
     }
 }

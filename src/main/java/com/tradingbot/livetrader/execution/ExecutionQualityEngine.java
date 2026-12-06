@@ -12,7 +12,7 @@ public class ExecutionQualityEngine {
             int conviction,
             int dominance,
             int persistence,
-            double rvol,
+            Double rvol,
             int velocity,
             int expansion,
             int institutional,
@@ -26,7 +26,7 @@ public class ExecutionQualityEngine {
         int score = conviction / 4
                 + dominance / 8
                 + persistence / 6
-                + (rvol >= 2.5 ? 12 : rvol >= 1.5 ? 8 : rvol >= 1.0 ? 3 : 0)
+                + rvolPoints(rvol)
                 + (velocity > 8 ? 8 : velocity > 0 ? 4 : velocity < -5 ? -6 : 0)
                 + expansion / 8
                 + institutional / 10
@@ -36,6 +36,7 @@ public class ExecutionQualityEngine {
                 && conviction >= 78
                 && dominance >= 110
                 && persistence >= 65
+                && rvol != null
                 && rvol >= 2.0
                 && institutional >= 60) {
             return ExecutionQuality.INSTITUTIONAL;
@@ -47,6 +48,17 @@ public class ExecutionQualityEngine {
             return ExecutionQuality.MEDIUM;
         }
         return ExecutionQuality.LOW;
+    }
+
+    /** Missing RVOL adds nothing. A measured value, including zero, is scored on its own. */
+    static int rvolPoints(Double rvol) {
+        if (rvol == null) {
+            return 0;
+        }
+        if (rvol >= 2.5) return 12;
+        if (rvol >= 1.5) return 8;
+        if (rvol >= 1.0) return 3;
+        return 0;
     }
 
     private static boolean isBlocked(String regime, String maturity, int exhaustion) {

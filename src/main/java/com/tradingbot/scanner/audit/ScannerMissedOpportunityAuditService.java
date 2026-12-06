@@ -138,8 +138,6 @@ public class ScannerMissedOpportunityAuditService {
     ) {
         LiveSymbolScanState state = rollingCache.stateFor(card.symbol());
         int dominance = state != null ? state.dominanceScore() : card.convictionScore();
-        double rvol = parseRvol(card.rvolLabel());
-
         ScannerSymbolAuditEntry entry = new ScannerSymbolAuditEntry();
         entry.setSymbol(card.symbol().toUpperCase());
         entry.setScannerRank(scannerRank);
@@ -151,7 +149,6 @@ public class ScannerMissedOpportunityAuditService {
         entry.setLifecycle(card.bearishLifecycle() != null ? card.bearishLifecycle() : mapLifecycle(card));
         entry.setDominance(dominance);
         entry.setPersistence(card.continuationPersistence());
-        entry.setRvol(rvol);
         entry.setIntegrity(card.triggerIntegrity());
         entry.setStreamVerified(verified.contains(card.symbol().toUpperCase()));
         entry.setOperationalAction(card.action());
@@ -177,7 +174,7 @@ public class ScannerMissedOpportunityAuditService {
         if (entry.getScannerRank() > TOP20_CUTOFF) {
             reasons.add("Ranked below Top20 cutoff (#" + entry.getScannerRank() + " > top" + TOP20_CUTOFF + ")");
         }
-        if (entry.getRvol() < RVOL_THRESHOLD) {
+        if (entry.getRvol() != null && entry.getRvol() < RVOL_THRESHOLD) {
             reasons.add("RVOL below threshold (" + String.format(Locale.US, "%.2f", entry.getRvol()) + " < " + RVOL_THRESHOLD + ")");
         }
         if (!entry.isStreamVerified()) {
@@ -241,17 +238,6 @@ public class ScannerMissedOpportunityAuditService {
             return "EXTENDED";
         }
         return "CONFIRMING";
-    }
-
-    private static double parseRvol(String label) {
-        if (label == null) {
-            return 0;
-        }
-        try {
-            return Double.parseDouble(label.replaceAll("[^0-9.]", ""));
-        } catch (Exception e) {
-            return 0;
-        }
     }
 
     private static int scoreEntryQuality(String quality) {

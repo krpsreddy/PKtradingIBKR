@@ -210,7 +210,7 @@ public class PaperExecutionExitService {
                 "MEDIUM",
                 "PERSISTING",
                 "STABLE",
-                1.5,
+                null,
                 "—",
                 "—",
                 "—",
@@ -219,7 +219,13 @@ public class PaperExecutionExitService {
                 true,
                 st.lastEvalMs(),
                 null,
-                null
+                null,
+                null,
+                null,
+                null,
+                null,
+                com.tradingbot.scanner.contract.ScannerVersions.RANKING_ALGORITHM,
+                com.tradingbot.scanner.contract.ScannerVersions.RANKED_CONTRACT
         );
     }
 

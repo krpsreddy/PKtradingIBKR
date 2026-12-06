@@ -37,7 +37,7 @@ public class ExecutionTelemetryService {
                 .conviction(opp.conviction())
                 .dominance(opp.dominanceScore())
                 .persistence(opp.persistenceSeconds())
-                .rvol(BigDecimal.valueOf(opp.rvol()).setScale(3, RoundingMode.HALF_UP))
+                .rvol(opp.rvol() == null ? null : BigDecimal.valueOf(opp.rvol()).setScale(3, RoundingMode.HALF_UP))
                 .velocity(opp.convictionVelocity())
                 .lifecycle(opp.tradeLifecycle())
                 .executionQuality(opp.executionQuality())

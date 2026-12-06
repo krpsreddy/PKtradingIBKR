@@ -42,7 +42,7 @@ class RegimeDecisionAuditEngineTest {
                 "MRVL", "COMPRESSION_RELEASE", "ADD", "GREEN", "badge",
                 46, 72, 53, 65, 40, 33, 47, "—", "LOW",
                 List.of("live"), "RTH_OPEN", "0.0x",
-                55, "EARLY_WEAKNESS", "WARNING", "HEALTHY", false, null);
+                55, "EARLY_WEAKNESS", "WARNING", "HEALTHY", false, null, null, null);
 
         LiveSymbolScanState state = new LiveSymbolScanState();
         state.update("2026-06-01", 46, 72, 53, 0);

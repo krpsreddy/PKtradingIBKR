@@ -16,7 +16,7 @@ public record EntryReasoningSnapshot(
         int persistence,
         int velocity,
         String velocityTrend,
-        double rvol,
+        Double rvol,
         String vwapRelation,
         String emaAlignment,
         String sectorStrength,

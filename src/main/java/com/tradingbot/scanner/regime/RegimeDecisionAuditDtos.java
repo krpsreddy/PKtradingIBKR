@@ -36,7 +36,7 @@ public final class RegimeDecisionAuditDtos {
             int conviction,
             int dominance,
             int persistence,
-            double rvol,
+            Double rvol,
             int integrity
     ) {
     }
@@ -174,7 +174,7 @@ public final class RegimeDecisionAuditDtos {
             int pmPenalty,
             String pmReason,
             int rvolPenalty,
-            double actualRvol,
+            Double actualRvol,
             double requiredRvol,
             int supportPenalty,
             String supportReason,

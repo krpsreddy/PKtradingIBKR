@@ -9,7 +9,9 @@ import com.tradingbot.paper.PaperExecutionMode;
 import com.tradingbot.paper.PaperExecutionStateService;
 import com.tradingbot.runtime.RuntimeExecutionSafetyGuard;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 /** Phase 185/188 — lightweight live screener + operational trader API. */
 @RestController
@@ -75,11 +77,32 @@ public class LiveTraderController {
         return runtimeState.snapshot();
     }
 
-    /** Phase 202 — enable PUT assist advisory (no auto short execution). */
+    /**
+     * Scanner only. Does not call paper mode, auto-execution, Telegram, IBKR,
+     * order services, or the portfolio store. Enable is rejected while the kill
+     * switch is on. Disable is still accepted.
+     */
+    @PutMapping("/runtime/scanning")
+    public LiveTraderDtos.RuntimeControlsDto setScanning(@RequestBody LiveTraderDtos.SetScanningRequest request) {
+        if (request == null || request.enabled() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "enabled required");
+        }
+        try {
+            runtimeState.setScanningEnabled(request.enabled());
+        } catch (IllegalStateException ex) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, ex.getMessage(), ex);
+        }
+        return runtimeState.snapshot();
+    }
+
+    /** PUT assist advisory. The mode must be named. Omitting it does not enable assist. */
     @PutMapping("/runtime/bearish-assist")
     public LiveTraderDtos.RuntimeControlsDto setBearishAssistMode(
-            @RequestParam(defaultValue = "LONG_PLUS_PUT_ASSIST") String mode
+            @RequestParam(required = false) String mode
     ) {
+        if (mode == null || mode.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "mode required");
+        }
         runtimeState.apply(new LiveTraderDtos.SetRuntimeControlsRequest(
                 null, null, null, null,
                 com.tradingbot.bearishassist.BearishAssistService.parseMode(mode),

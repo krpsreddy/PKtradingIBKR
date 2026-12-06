@@ -1,5 +1,7 @@
 package com.tradingbot.livetrader.execution;
 
+import com.tradingbot.scanner.session.FreshnessAlignment;
+import com.tradingbot.scanner.session.ScannerSessionFactsLoader;
 import com.tradingbot.intelligence.live.LiveScannerRollingCache;
 import com.tradingbot.intelligence.live.LiveSymbolScanState;
 import com.tradingbot.intelligence.live.MarketSessionClock;
@@ -27,6 +29,7 @@ public class LiveTraderOpportunityEnricher {
     private final ExecutionIntelligenceCoordinator executionIntelligence;
     private final BearishAssistService bearishAssistService;
     private final BearishOperationalService bearishOperationalService;
+    private final ScannerSessionFactsLoader sessionFactsLoader;
 
     public LiveTraderOpportunityEnricher(
             ExecutionQualityEngine qualityEngine,
@@ -37,7 +40,8 @@ public class LiveTraderOpportunityEnricher {
             SymbolContextRegistry symbolContextRegistry,
             ExecutionIntelligenceCoordinator executionIntelligence,
             BearishAssistService bearishAssistService,
-            BearishOperationalService bearishOperationalService
+            BearishOperationalService bearishOperationalService,
+            ScannerSessionFactsLoader sessionFactsLoader
     ) {
         this.qualityEngine = qualityEngine;
         this.lifecycleEngine = lifecycleEngine;
@@ -48,6 +52,7 @@ public class LiveTraderOpportunityEnricher {
         this.executionIntelligence = executionIntelligence;
         this.bearishAssistService = bearishAssistService;
         this.bearishOperationalService = bearishOperationalService;
+        this.sessionFactsLoader = sessionFactsLoader;
     }
 
     public LiveTraderDtos.RankedOpportunityDto enrichFromScanner(
@@ -69,12 +74,8 @@ public class LiveTraderOpportunityEnricher {
             boolean degrading,
             ScannerOpportunityDto card
     ) {
-        double rvol = card.rvolLabel() != null && card.rvolLabel().contains("x")
-                ? parseRvol(card.rvolLabel()) : 1.0;
         SymbolContext ctx = symbolContextRegistry.get(symbol);
-        if (ctx != null && ctx.getRelativeVolume() != null && ctx.getRelativeVolume() > 0) {
-            rvol = ctx.getRelativeVolume();
-        }
+        Double rvol = rvolForRanking(ctx);
         int exhaustion = card.exhaustionProbability();
         String maturity = mapMaturity(conviction, persistence);
 
@@ -87,7 +88,18 @@ public class LiveTraderOpportunityEnricher {
         int adjustedDominance = dominance + reliabilityBoost;
 
         LiveSymbolScanState state = rollingCache.stateFor(symbol);
-        String freshness = freshness(state.lastEvalMs(), ctx);
+        String displayFreshness = card.displayFreshness();
+        String quoteFreshness = card.quoteFreshness();
+        Boolean marketClosed = card.marketClosed();
+        if (displayFreshness == null) {
+            var facts = sessionFactsLoader.assess(symbol, FreshnessAlignment.quoteFrom(ctx));
+            displayFreshness = facts.dataFreshness();
+            quoteFreshness = facts.quoteFreshness();
+            marketClosed = facts.marketClosed();
+        }
+        String freshness = card.executionFreshness() != null
+                ? card.executionFreshness()
+                : executionFreshness(ctx);
         boolean marketAligned = tone != null && !tone.equals("RED") && conviction >= 50;
 
         ZonePlan zones = planZones(ctx, conviction, regime);
@@ -109,7 +121,18 @@ public class LiveTraderOpportunityEnricher {
                 marketAligned,
                 state.lastEvalMs(),
                 null,
-                null
+                null,
+                ctx != null ? ctx.getLastPrice() : null,
+                ctx != null ? ctx.getPriceSource() : null,
+                ctx != null && ctx.getPriceAsOf() != null
+                        ? com.tradingbot.services.MarketTime.formatIso(ctx.getPriceAsOf()) : card.priceAsOf(),
+                ctx != null ? ctx.getRvolStatus() : null,
+                com.tradingbot.scanner.contract.ScannerVersions.RANKING_ALGORITHM,
+                com.tradingbot.scanner.contract.ScannerVersions.RANKED_CONTRACT,
+                displayFreshness,
+                quoteFreshness,
+                freshness,
+                marketClosed
         );
         return bearishOperationalService.applyToOpportunity(applyBearishAssist(applyIntelligence(base)));
     }
@@ -123,7 +146,10 @@ public class LiveTraderOpportunityEnricher {
                 base.whyNow(), base.entryZoneLabel(), base.riskLabel(), base.emergingFast(), base.degrading(),
                 base.updatedAt(), base.executionQuality(), base.tradeLifecycle(), base.velocityTrend(),
                 base.rvol(), base.stopLabel(), base.targetLabel(), base.projectedR(), base.dataFreshness(),
-                base.reliabilityBoost(), base.marketAligned(), base.lastTickMs(), base.putAssist(), base.bearishOps()
+                base.reliabilityBoost(), base.marketAligned(), base.lastTickMs(), base.putAssist(), base.bearishOps(),
+                base.evaluationPrice(), base.priceSource(), base.priceAsOf(), base.rvolStatus(),
+                base.rankingAlgorithmId(), base.contractVersion(),
+                base.displayFreshness(), base.quoteFreshness(), base.executionFreshness(), base.marketClosed()
         );
     }
 
@@ -153,8 +179,7 @@ public class LiveTraderOpportunityEnricher {
             long updatedAt
     ) {
         SymbolContext ctx = symbolContextRegistry.get(symbol);
-        double rvol = ctx != null && ctx.getRelativeVolume() != null && ctx.getRelativeVolume() > 0
-                ? ctx.getRelativeVolume() : 1.0;
+        Double rvol = rvolForRanking(ctx);
         int exhaustion = 0;
         ExecutionQuality quality = qualityEngine.evaluate(
                 conviction, dominance, persistenceSeconds, rvol, velocity, expansion, institutional, exhaustion, regime, maturityState);
@@ -162,6 +187,8 @@ public class LiveTraderOpportunityEnricher {
                 conviction, dominance, persistenceSeconds, velocity, expansion, exhaustion, regime, maturityState, false);
         LiveSymbolScanState state = rollingCache.stateFor(symbol);
         ZonePlan zones = planZones(ctx, conviction, regime);
+        var facts = sessionFactsLoader.assess(symbol, FreshnessAlignment.quoteFrom(ctx));
+        String execution = executionFreshness(ctx);
         LiveTraderDtos.RankedOpportunityDto base = new LiveTraderDtos.RankedOpportunityDto(
                 symbol, regime, action, tone, badge, maturityState,
                 conviction, velocity, persistenceSeconds, institutional, expansion,
@@ -169,37 +196,53 @@ public class LiveTraderOpportunityEnricher {
                 whyNow, entryZone, risk, emerging, degrading, updatedAt,
                 quality.name(), lifecycle.name(), lifecycleEngine.velocityTrend(velocity),
                 rvol, zones.stopLabel(), zones.targetLabel(), zones.projectedR(),
-                freshness(state.lastEvalMs(), ctx), reliabilityEngine.reliabilityBoost(regime),
+                execution,
+                reliabilityEngine.reliabilityBoost(regime),
                 tone != null && !tone.equals("RED"), state.lastEvalMs(),
                 null,
-                null
+                null,
+                ctx != null ? ctx.getLastPrice() : null,
+                ctx != null ? ctx.getPriceSource() : null,
+                ctx != null && ctx.getPriceAsOf() != null
+                        ? com.tradingbot.services.MarketTime.formatIso(ctx.getPriceAsOf()) : null,
+                rvolStatus(ctx),
+                com.tradingbot.scanner.contract.ScannerVersions.RANKING_ALGORITHM,
+                com.tradingbot.scanner.contract.ScannerVersions.RANKED_CONTRACT,
+                facts.dataFreshness(),
+                facts.quoteFreshness(),
+                execution,
+                facts.marketClosed()
         );
         return bearishOperationalService.applyToOpportunity(applyBearishAssist(applyIntelligence(base)));
+    }
+
+    /**
+     * A missing context, or a context whose same-time RVOL is not OK, contributes no ratio.
+     * Display labels are ignored.
+     */
+    static Double rvolForRanking(SymbolContext ctx) {
+        if (ctx == null || !com.tradingbot.scanner.rvol.SameTimeRvol.OK.equals(ctx.getRvolStatus())) {
+            return null;
+        }
+        return ctx.getRelativeVolume();
+    }
+
+    private static String rvolStatus(SymbolContext ctx) {
+        return ctx == null ? null : ctx.getRvolStatus();
+    }
+
+    private static String executionFreshness(SymbolContext ctx) {
+        if (ctx == null) {
+            return "NONE";
+        }
+        return FreshnessAlignment.executionFreshness(
+                ctx.getPriceSource(), ctx.getPriceAsOf(), com.tradingbot.services.MarketTime.nowLocal());
     }
 
     private static String mapMaturity(int conviction, int persistence) {
         if (conviction >= 78 && persistence >= 65) return "CONFIRMED";
         if (conviction >= 65) return "CONFIRMING";
         return "DEVELOPING";
-    }
-
-    private static String freshness(long lastEvalMs, SymbolContext ctx) {
-        long age = lastEvalMs > 0 ? System.currentTimeMillis() - lastEvalMs : Long.MAX_VALUE;
-        if (age > 15_000) return "STALE";
-        if (ctx != null && ctx.getLastUpdate() != null
-                && java.time.Duration.between(ctx.getLastUpdate(), java.time.Instant.now()).toMillis() > 8_000) {
-            return "DELAYED";
-        }
-        return "LIVE";
-    }
-
-    private static double parseRvol(String label) {
-        try {
-            String n = label.replaceAll("[^0-9.]", "");
-            return n.isBlank() ? 1.0 : Double.parseDouble(n);
-        } catch (Exception e) {
-            return 1.0;
-        }
     }
 
     private ZonePlan planZones(SymbolContext ctx, int conviction, String regime) {

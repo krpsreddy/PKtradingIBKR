@@ -27,14 +27,17 @@ public class BearishAssistService {
     private final DecisionTraceService decisionTraceService;
 
     private final AtomicReference<BearishAssistMode> mode =
-            new AtomicReference<>(BearishAssistMode.LONG_PLUS_PUT_ASSIST);
+            new AtomicReference<>(BearishAssistMode.LONG_ONLY);
 
-    @Value("${live-trader.bearish-assist-mode:LONG_PLUS_PUT_ASSIST}")
+    /** Present for profile compatibility. Startup does not treat it as an activation. */
+    @Value("${live-trader.bearish-assist-mode:LONG_ONLY}")
     private String configuredMode;
 
     @PostConstruct
     void initMode() {
-        mode.set(parseMode(configuredMode));
+        // A profile value, including LONG_PLUS_PUT_ASSIST, is not an activation.
+        parseMode(configuredMode);
+        mode.set(BearishAssistMode.LONG_ONLY);
     }
 
     public BearishAssistMode getMode() {
@@ -99,13 +102,15 @@ public class BearishAssistService {
     }
 
     public static BearishAssistMode parseMode(String raw) {
-        if (raw == null) return BearishAssistMode.LONG_PLUS_PUT_ASSIST;
+        if (raw == null || raw.isBlank()) {
+            return BearishAssistMode.LONG_ONLY;
+        }
         try {
             BearishAssistMode m = BearishAssistMode.valueOf(raw.trim().toUpperCase());
             return m == BearishAssistMode.FULL_SHORT_EXECUTION
-                    ? BearishAssistMode.LONG_PLUS_PUT_ASSIST : m;
+                    ? BearishAssistMode.LONG_ONLY : m;
         } catch (Exception e) {
-            return BearishAssistMode.LONG_PLUS_PUT_ASSIST;
+            return BearishAssistMode.LONG_ONLY;
         }
     }
 }

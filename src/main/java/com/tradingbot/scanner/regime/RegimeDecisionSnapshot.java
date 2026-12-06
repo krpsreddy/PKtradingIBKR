@@ -40,7 +40,7 @@ public class RegimeDecisionSnapshot {
     private int conviction;
     private int dominance;
     private int persistence;
-    private double rvol;
+    private Double rvol;
     private int integrity;
 
     private String selectedRegime;

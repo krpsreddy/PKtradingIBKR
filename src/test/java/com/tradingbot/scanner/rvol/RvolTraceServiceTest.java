@@ -16,7 +16,7 @@ class RvolTraceServiceTest {
     @Test
     void failureReason_noDailyCandles() {
         var health = new RvolHealthAuditDtos.RvolSymbolHealthRow(
-                "AAPL", 0, 0, 0, 0, "NONE", null, false, false, -1, false,
+                "AAPL", 0, 0, 0, null, "NONE", null, false, false, -1, false,
                 RvolHealthState.FAILED);
         assertEquals("NO_DAILY_CANDLES", RvolTraceService.resolveFailureReason(List.of(), 0, 0, health));
     }
@@ -35,7 +35,7 @@ class RvolTraceServiceTest {
                 .createdAt(LocalDateTime.now())
                 .build();
         var health = new RvolHealthAuditDtos.RvolSymbolHealthRow(
-                "AAPL", 0, 0, 0, 0, "NONE", null, false, false, -1, false,
+                "AAPL", 0, 0, 0, null, "NONE", null, false, false, -1, false,
                 RvolHealthState.FAILED);
         assertEquals("NO_VOLUME_IN_CANDLES",
                 RvolTraceService.resolveFailureReason(List.of(c), 0, 0, health));
@@ -55,7 +55,7 @@ class RvolTraceServiceTest {
                 .createdAt(LocalDateTime.now())
                 .build();
         var health = new RvolHealthAuditDtos.RvolSymbolHealthRow(
-                "AAPL", 0, 0, 0, 0, "NONE", null, false, false, -1, false,
+                "AAPL", 0, 0, 0, null, "NONE", null, false, false, -1, false,
                 RvolHealthState.FAILED);
         String reason = RvolTraceService.resolveScannerFailureReason(
                 null, null, health, List.of(c), null, 100_000);

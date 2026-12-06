@@ -6,6 +6,9 @@ import com.tradingbot.analytics.storage.AnalyticsVersionService;
 import com.tradingbot.analytics.storage.entity.EvaluatedSignalSnapshotEntity;
 import com.tradingbot.analytics.storage.repository.EvaluatedSignalSnapshotRepository;
 import com.tradingbot.intelligence.snapshot.dto.IntelligenceSnapshotDtos.*;
+import com.tradingbot.scanner.session.FreshnessAlignment;
+import com.tradingbot.scanner.session.ScannerProvenance;
+import com.tradingbot.scanner.session.ScannerSessionFactsLoader;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,6 +35,7 @@ public class IntelligenceSnapshotService {
     private final AnalyticsVersionService versionService;
     private final IntelligenceScoringEngine scoringEngine;
     private final ObjectMapper objectMapper;
+    private final ScannerSessionFactsLoader sessionFactsLoader;
 
     public LiveRegimeSnapshotDto liveRegime(String symbol, Integer lookbackDays) {
         String sym = symbol.toUpperCase(Locale.US);
@@ -259,11 +263,16 @@ public class IntelligenceSnapshotService {
         String window = card != null ? card.windowLabel() : "—";
         String rvol = card != null ? card.rvolLabel() : "—";
 
+        ScannerProvenance.Facts facts = sessionFactsLoader.assess(sym, null);
+        String executionFreshness = FreshnessAlignment.executionFreshness(
+                facts.priceSource(),
+                FreshnessAlignment.parseAsOf(facts.priceAsOf()),
+                com.tradingbot.services.MarketTime.nowLocal());
         return ScannerOpportunityDto.base(
                 sym, opportunityType, traderAction, tone, badge, conviction,
                 expansion, persistence, triggerIntegrity, institutional, exhaustion, executionQuality,
                 entryZone, risk, whyNow.stream().limit(4).toList(), window, rvol
-        );
+        ).withSessionFacts(facts, true, null, executionFreshness);
     }
 
     private static int computeConviction(String type, int expansion, int persistence, int integrity,
@@ -372,7 +381,7 @@ public class IntelligenceSnapshotService {
                 t.traderAction(),
                 t.triggerType(),
                 qualityLabel(s.continuationIntegrity()),
-                String.format(Locale.US, "%.1fx sustained", ctx.rvol() != null ? ctx.rvol() : 0),
+                ctx.rvol() != null ? String.format(Locale.US, "%.1fx sustained", ctx.rvol()) : "—",
                 qualityLabel(s.pullbackEfficiency()),
                 IntelligenceScoringEngine.vwapPersistenceMinutes(ctx) + "m",
                 s.expansionProbability(),

@@ -156,17 +156,88 @@ public final class LiveTraderDtos {
             String executionQuality,
             String tradeLifecycle,
             String velocityTrend,
-            double rvol,
+            Double rvol,
             String stopLabel,
             String targetLabel,
             String projectedR,
+            /**
+             * Execution freshness from {@code PriceFreshness}. PortfolioDecisionEngine reads this field.
+             * Session display freshness is {@code displayFreshness}. A closed session is not executable
+             * merely because that display value is LAST_SESSION_CLOSE.
+             */
             String dataFreshness,
             int reliabilityBoost,
             boolean marketAligned,
             long lastTickMs,
             PutAssistAdvisoryDto putAssist,
-            BearishOperationalOverlayDto bearishOps
+            BearishOperationalOverlayDto bearishOps,
+            /** Price used to score this row. Not the separate quote feed. */
+            Double evaluationPrice,
+            String priceSource,
+            String priceAsOf,
+            String rvolStatus,
+            String rankingAlgorithmId,
+            String contractVersion,
+            /** CURRENT, LAST_SESSION_CLOSE, DELAYED, STALE, or MISSING. Not an execution permission. */
+            String displayFreshness,
+            /** LIVE, DELAYED, or MISSING. Never inferred from candle age. */
+            String quoteFreshness,
+            /** Same value as {@code dataFreshness}. Named so screens can show it beside the display value. */
+            String executionFreshness,
+            /** True when the NYSE regular session is closed. */
+            Boolean marketClosed
     ) {
+        public RankedOpportunityDto(
+                String symbol,
+                String regime,
+                String action,
+                String tone,
+                String badge,
+                String maturityState,
+                int conviction,
+                int convictionVelocity,
+                int persistenceSeconds,
+                int institutionalPressure,
+                int expansionProbability,
+                int dominanceScore,
+                List<String> whyNow,
+                String entryZoneLabel,
+                String riskLabel,
+                boolean emergingFast,
+                boolean degrading,
+                long updatedAt,
+                String executionQuality,
+                String tradeLifecycle,
+                String velocityTrend,
+                Double rvol,
+                String stopLabel,
+                String targetLabel,
+                String projectedR,
+                String dataFreshness,
+                int reliabilityBoost,
+                boolean marketAligned,
+                long lastTickMs,
+                PutAssistAdvisoryDto putAssist,
+                BearishOperationalOverlayDto bearishOps,
+                Double evaluationPrice,
+                String priceSource,
+                String priceAsOf,
+                String rvolStatus,
+                String rankingAlgorithmId,
+                String contractVersion
+        ) {
+            this(symbol, regime, action, tone, badge, maturityState,
+                    conviction, convictionVelocity, persistenceSeconds,
+                    institutionalPressure, expansionProbability, dominanceScore,
+                    whyNow, entryZoneLabel, riskLabel, emergingFast, degrading,
+                    updatedAt, executionQuality, tradeLifecycle, velocityTrend,
+                    rvol, stopLabel, targetLabel, projectedR, dataFreshness,
+                    reliabilityBoost, marketAligned, lastTickMs, putAssist, bearishOps,
+                    evaluationPrice, priceSource, priceAsOf, rvolStatus,
+                    rankingAlgorithmId, contractVersion,
+                    null, null, null, null);
+        }
+
         public RankedOpportunityDto withPutAssist(PutAssistAdvisoryDto assist) {
             return new RankedOpportunityDto(
                     symbol, regime, action, tone, badge, maturityState,
@@ -175,7 +246,10 @@ public final class LiveTraderDtos {
                     whyNow, entryZoneLabel, riskLabel, emergingFast, degrading,
                     updatedAt, executionQuality, tradeLifecycle, velocityTrend,
                     rvol, stopLabel, targetLabel, projectedR, dataFreshness,
-                    reliabilityBoost, marketAligned, lastTickMs, assist, bearishOps);
+                    reliabilityBoost, marketAligned, lastTickMs, assist, bearishOps,
+                    evaluationPrice, priceSource, priceAsOf, rvolStatus,
+                    rankingAlgorithmId, contractVersion,
+                    displayFreshness, quoteFreshness, executionFreshness, marketClosed);
         }
 
         public RankedOpportunityDto withBearishOps(BearishOperationalOverlayDto ops) {
@@ -186,7 +260,26 @@ public final class LiveTraderDtos {
                     whyNow, entryZoneLabel, riskLabel, emergingFast, degrading,
                     updatedAt, executionQuality, tradeLifecycle, velocityTrend,
                     rvol, stopLabel, targetLabel, projectedR, dataFreshness,
-                    reliabilityBoost, marketAligned, lastTickMs, putAssist, ops);
+                    reliabilityBoost, marketAligned, lastTickMs, putAssist, ops,
+                    evaluationPrice, priceSource, priceAsOf, rvolStatus,
+                    rankingAlgorithmId, contractVersion,
+                    displayFreshness, quoteFreshness, executionFreshness, marketClosed);
+        }
+
+        /** Copies the scanner row's session context. Does not change scores or the execution freshness string. */
+        public RankedOpportunityDto withSessionContext(com.tradingbot.intelligence.snapshot.dto.IntelligenceSnapshotDtos.ScannerOpportunityDto card) {
+            String execution = card.executionFreshness() != null ? card.executionFreshness() : dataFreshness;
+            return new RankedOpportunityDto(
+                    symbol, regime, action, tone, badge, maturityState,
+                    conviction, convictionVelocity, persistenceSeconds,
+                    institutionalPressure, expansionProbability, dominanceScore,
+                    whyNow, entryZoneLabel, riskLabel, emergingFast, degrading,
+                    updatedAt, executionQuality, tradeLifecycle, velocityTrend,
+                    rvol, stopLabel, targetLabel, projectedR, execution,
+                    reliabilityBoost, marketAligned, lastTickMs, putAssist, bearishOps,
+                    evaluationPrice, priceSource, priceAsOf, rvolStatus,
+                    rankingAlgorithmId, contractVersion,
+                    card.displayFreshness(), card.quoteFreshness(), execution, card.marketClosed());
         }
     }
 
@@ -198,14 +291,49 @@ public final class LiveTraderDtos {
             int feedGeneration
     ) {}
 
+    /**
+     * Portfolio summary from one record population.
+     * {@code unrealizedSumR} is null because unrealized R is not stored.
+     * {@code realizedSumR} is the sum of stored realized R, not an average.
+     * {@code closedToday} is the America/New_York calendar day of {@code closedAt}.
+     * Excursion values are entry-price fractions, not R multiples.
+     * A failed read uses null counts and {@code snapshotStatus} UNAVAILABLE.
+     */
     public record PnlSummaryDto(
             BigDecimal unrealizedSumR,
             BigDecimal realizedSumR,
-            int openPositions,
-            int closedToday,
+            Integer openPositions,
+            Integer closedToday,
             BigDecimal avgRealizedR,
-            int continuationCaptures
+            Integer continuationCaptures,
+            Integer closedAllTime,
+            Integer activeRecordCount,
+            BigDecimal sumFavorableExcursion,
+            BigDecimal avgFavorableExcursion,
+            BigDecimal avgAdverseExcursion,
+            Integer excursionSampleCount,
+            String excursionUnit,
+            String snapshotStatus,
+            long snapshotAtEpochMs
     ) {}
+
+    /** Same population the dashboard list and summary were built from. */
+    public record PortfolioPopulationDto(
+            long snapshotAtEpochMs,
+            String snapshotStatus,
+            Integer recordCount,
+            Integer activeRecordCount,
+            Integer openPositionCount,
+            Integer closedToday,
+            Integer closedAllTime,
+            String openCountMeaning,
+            String excursionUnit,
+            String excursionBasis,
+            java.util.List<String> excursionExcludedStatuses
+    ) {}
+
+    /** Isolated scanner switch. */
+    public record SetScanningRequest(Boolean enabled) {}
 
     /** Phase 210 — mobile PUT assist row (snapshot payload). */
     public record BearishOpportunityMobileDto(

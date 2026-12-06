@@ -16,8 +16,7 @@ import com.tradingbot.services.TradingSymbolService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
-import java.math.BigDecimal;
-import java.math.RoundingMode;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -33,11 +32,10 @@ public class LiveTraderSnapshotService {
     private final LiveTraderRankingService rankingService;
     private final LiveTraderRuntimeState runtimeState;
     private final PaperExecutionStateService paperExecutionStateService;
-    private final PaperExecutionResearchService paperExecutionResearchService;
     private final IbkrGatewaySafetyService gatewaySafetyService;
     private final IBKRClientService ibkrClientService;
     private final IBKRProperties ibkrProperties;
-    private final PaperExecutionAnalyticsService paperAnalyticsService;
+    private final PaperPortfolioSnapshotService portfolioSnapshotService;
     private final LiveTraderTelegramService telegramService;
     private final LiveTraderAutoExecutionHook autoExecutionHook;
     private final TopBearishOpportunitySelector topBearishSelector;
@@ -97,10 +95,10 @@ public class LiveTraderSnapshotService {
             dispatchTelegram(tier1);
         }
 
-        var active = paperExecutionResearchService.activeRecords().stream()
+        var portfolio = portfolioSnapshotService.capture(Instant.now());
+        var active = portfolio.active().stream()
                 .map(PaperExecutionDtos::toDto)
                 .collect(Collectors.toList());
-        var analytics = paperAnalyticsService.buildAnalytics();
 
         List<LiveTraderDtos.BearishOpportunityMobileDto> topBearish =
                 topBearishSelector.selectTop(tier1.topRanked(), 5);
@@ -110,7 +108,7 @@ public class LiveTraderSnapshotService {
                 marketHeartbeatService.heartbeat(),
                 buildPaperStatus(mode),
                 active,
-                buildPnl(active, analytics),
+                portfolio.pnl(),
                 buildAdvisories(tier1),
                 runtimeState.snapshot(),
                 topBearish
@@ -143,13 +141,6 @@ public class LiveTraderSnapshotService {
         return buildPaperStatus(mode);
     }
 
-    public LiveTraderDtos.PnlSummaryDto buildPnlForViewer(
-            List<PaperExecutionDtos.PaperExecutionRecordDto> active,
-            PaperExecutionDtos.ExecutionAnalyticsDto analytics
-    ) {
-        return buildPnl(active, analytics);
-    }
-
     public List<String> buildAdvisoriesForViewer(LiveTraderDtos.Tier1SnapshotDto tier1) {
         return buildAdvisories(tier1);
     }
@@ -158,34 +149,6 @@ public class LiveTraderSnapshotService {
             LiveTraderDtos.Tier1SnapshotDto tier1
     ) {
         return topBearishSelector.selectTop(tier1.topRanked(), 5);
-    }
-
-    private LiveTraderDtos.PnlSummaryDto buildPnl(
-            List<PaperExecutionDtos.PaperExecutionRecordDto> active,
-            PaperExecutionDtos.ExecutionAnalyticsDto analytics
-    ) {
-        BigDecimal unrealized = active.stream()
-                .map(r -> r.getMfeR() != null ? r.getMfeR() : BigDecimal.ZERO)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-        if (analytics == null) {
-            return new LiveTraderDtos.PnlSummaryDto(
-                    unrealized.setScale(4, RoundingMode.HALF_UP),
-                    BigDecimal.ZERO,
-                    active.size(),
-                    0,
-                    BigDecimal.ZERO,
-                    0
-            );
-        }
-        return new LiveTraderDtos.PnlSummaryDto(
-                unrealized.setScale(4, RoundingMode.HALF_UP),
-                analytics.getAvgRealizedR() != null ? analytics.getAvgRealizedR() : BigDecimal.ZERO,
-                analytics.getOpenCount(),
-                analytics.getClosedCount(),
-                analytics.getAvgRealizedR(),
-                analytics.getByRegime() != null ? analytics.getByRegime().values().stream()
-                        .mapToInt(r -> r.getContinuationSurvivalCount()).sum() : 0
-        );
     }
 
     private List<String> buildAdvisories(LiveTraderDtos.Tier1SnapshotDto tier1) {

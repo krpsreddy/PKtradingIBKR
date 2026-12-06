@@ -30,6 +30,7 @@ public class PutAssistGradeEvaluator {
 
         boolean aPlus = signals.failedReclaim()
                 && signals.rejectionPersistence() >= 70
+                && signals.downsideRvol() != null
                 && signals.downsideRvol() >= 2.0
                 && signals.squeezeRiskScore() <= 40
                 && signals.breakdownAcceleration() >= 65;

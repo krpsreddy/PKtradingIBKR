@@ -39,6 +39,17 @@ public class PutAssistEvaluator {
     @Value("${live-trader.put-assist.min-rvol:1.2}")
     private double minRvol;
 
+    /** Null stays unavailable. A measured value below the minimum is too low. Either one blocks assist. */
+    public static String rvolBlock(Double rvol, double minRvol) {
+        if (rvol == null) {
+            return "RVOL unavailable for put assist";
+        }
+        if (rvol < minRvol) {
+            return "RVOL too low for put assist";
+        }
+        return null;
+    }
+
     public PutAssistEvaluator(
             BearishBiasEngine biasEngine,
             BearishLifecycleEngine lifecycleEngine,
@@ -108,8 +119,9 @@ public class PutAssistEvaluator {
         if (state == BearishBiasState.EXHAUSTION_BOUNCE) {
             blocks.add("Oversold exhaustion bounce risk");
         }
-        if (opp.rvol() < minRvol) {
-            blocks.add("RVOL too low for put assist");
+        String rvolBlock = rvolBlock(opp.rvol(), minRvol);
+        if (rvolBlock != null) {
+            blocks.add(rvolBlock);
         }
         if (market != null && market.tags().contains(MarketEnvironmentState.CHOP)
                 && market.tags().contains(MarketEnvironmentState.MIDDAY_DRIFT)) {

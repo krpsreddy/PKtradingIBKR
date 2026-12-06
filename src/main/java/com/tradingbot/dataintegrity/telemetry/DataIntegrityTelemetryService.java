@@ -6,8 +6,6 @@ import com.tradingbot.dataintegrity.integrity.RuntimeIntegrityState;
 import com.tradingbot.models.DataIntegrityTelemetryRecord;
 import com.tradingbot.repository.DataIntegrityTelemetryRepository;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.dao.DataAccessException;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,7 +13,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 
 /** Phase 212 — persist integrity_event telemetry (append-only). */
-@Slf4j
 @Service
 @RequiredArgsConstructor
 public class DataIntegrityTelemetryService {
@@ -25,12 +22,9 @@ public class DataIntegrityTelemetryService {
 
     /** Fire-and-forget — must not use {@code dataIntegrityExecutor} (recovery runs on that pool). */
     @Async("dataIntegrityTelemetryExecutor")
+    @Transactional
     public void record(String eventType, String detail) {
-        try {
-            persistEvent(eventType, detail);
-        } catch (DataAccessException ex) {
-            log.warn("Integrity telemetry skipped ({}): {}", eventType, ex.getMostSpecificCause().getMessage());
-        }
+        persistEvent(eventType, detail);
     }
 
     /** Synchronous persist for callers already on {@code dataIntegrityExecutor}. */

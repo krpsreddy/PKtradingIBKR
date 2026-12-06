@@ -178,7 +178,8 @@ public class RvolTraceService {
             SymbolContext ctx = symbolContextRegistry.get(sym);
             TradingSymbol row = tradingSymbolService.findActive(sym).orElse(null);
             var health = rvolHealthService.inspect(sym, ctx, row);
-            boolean rvolOk = health.computedRvol() > 0
+            Double computed = health.computedRvol();
+            boolean rvolOk = computed != null && computed > 0
                     && !"NONE".equals(health.rvolSource());
 
             if (hasDaily) {
@@ -260,7 +261,7 @@ public class RvolTraceService {
         steps.add("2. baseline used=" + resolved.baselineVolumeUsed() + " source=" + resolved.sourceLabel());
         steps.add("3. todayVolume=" + todayVolume);
         steps.add("4. computedRvol=" + resolved.computedRvol()
-                + " (todayVolume/baseline when daily baseline present)");
+                + " sufficiency=" + resolved.sufficiency());
         steps.add("5. ctx.relativeVolume=" + (ctx != null ? ctx.getRelativeVolume() : null)
                 + " liveEstimated=" + (ctx != null ? ctx.getLiveEstimatedRvol() : null));
         steps.add("6. OpenScout intraday avgBarVolume=" + intradayAvgBar + " (fallback only)");
@@ -273,7 +274,7 @@ public class RvolTraceService {
             long avg20Daily,
             RvolHealthAuditDtos.RvolSymbolHealthRow health
     ) {
-        if (health.computedRvol() > 0 && !"NONE".equals(health.rvolSource())) {
+        if (health.computedRvol() != null && health.computedRvol() > 0 && !"NONE".equals(health.rvolSource())) {
             if (health.rvolSource().startsWith("DAILY_CANDLE")) {
                 return "RVOL_COMPUTED";
             }
@@ -308,7 +309,7 @@ public class RvolTraceService {
             Long symbolAvg,
             long intradayAvgBar
     ) {
-        if (health.computedRvol() > 0 && !"NONE".equals(health.rvolSource())) {
+        if (health.computedRvol() != null && health.computedRvol() > 0 && !"NONE".equals(health.rvolSource())) {
             return "NONE";
         }
         if (health.rvolSource() != null && health.rvolSource().startsWith("DAILY_CANDLE")) {

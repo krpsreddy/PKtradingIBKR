@@ -50,8 +50,11 @@ public class DailyTrendIntelligenceService {
             if (metrics.valid()) {
                 persistenceService.persist(metrics);
                 updated.incrementAndGet();
+            } else if (metrics.stockMetricsAvailable()) {
+                persistenceService.persist(metrics); // regime label + warning only
+                log.warn("Daily trend for {} partial: {}", sym, metrics.warnings());
             } else {
-                log.debug("Skip daily trend for {} — insufficient bars", sym);
+                log.debug("Skip daily trend for {} — {}", sym, metrics.regimeSummary());
             }
         }
         log.info("Daily trend intelligence refreshed for {}/{} symbols", updated.get(), symbols.size());
@@ -68,7 +71,12 @@ public class DailyTrendIntelligenceService {
         List<DailyCandle> qqq = dailyCandleRepository.findBySymbolOrderByDateAsc("QQQ");
         DailyTrendMetrics metrics = computationEngine.compute(sym, spy, qqq);
         if (!metrics.valid()) {
-            log.debug("Skip daily trend for {} — insufficient bars", sym);
+            if (metrics.stockMetricsAvailable()) {
+                persistenceService.persist(metrics); // regime label + warning only
+                log.warn("Daily trend for {} partial: {}", sym, metrics.warnings());
+            } else {
+                log.debug("Skip daily trend for {} — {}", sym, metrics.regimeSummary());
+            }
             return false;
         }
         persistenceService.persist(metrics);

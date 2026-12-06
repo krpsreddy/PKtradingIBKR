@@ -118,7 +118,10 @@ public class BearishOperationalService {
                     opp.whyNow(), opp.entryZoneLabel(), opp.riskLabel(), opp.emergingFast(), opp.degrading(),
                     opp.updatedAt(), quality, opp.tradeLifecycle(), opp.velocityTrend(), opp.rvol(),
                     opp.stopLabel(), opp.targetLabel(), opp.projectedR(), opp.dataFreshness(),
-                    opp.reliabilityBoost(), opp.marketAligned(), opp.lastTickMs(), opp.putAssist(), opp.bearishOps());
+                    opp.reliabilityBoost(), opp.marketAligned(), opp.lastTickMs(), opp.putAssist(), opp.bearishOps(),
+                    opp.evaluationPrice(), opp.priceSource(), opp.priceAsOf(), opp.rvolStatus(),
+                    opp.rankingAlgorithmId(), opp.contractVersion(),
+                    opp.displayFreshness(), opp.quoteFreshness(), opp.executionFreshness(), opp.marketClosed());
             case DOWNGRADE -> new LiveTraderDtos.RankedOpportunityDto(
                     opp.symbol(), opp.regime(), opp.action(), opp.tone(), opp.badge(), opp.maturityState(),
                     Math.max(0, conviction - 12), opp.convictionVelocity(), opp.persistenceSeconds(),
@@ -126,7 +129,10 @@ public class BearishOperationalService {
                     opp.whyNow(), opp.entryZoneLabel(), opp.riskLabel(), opp.emergingFast(), true,
                     opp.updatedAt(), downgradedQuality(quality), opp.tradeLifecycle(), opp.velocityTrend(), opp.rvol(),
                     opp.stopLabel(), opp.targetLabel(), opp.projectedR(), opp.dataFreshness(),
-                    opp.reliabilityBoost(), false, opp.lastTickMs(), opp.putAssist(), opp.bearishOps());
+                    opp.reliabilityBoost(), false, opp.lastTickMs(), opp.putAssist(), opp.bearishOps(),
+                    opp.evaluationPrice(), opp.priceSource(), opp.priceAsOf(), opp.rvolStatus(),
+                    opp.rankingAlgorithmId(), opp.contractVersion(),
+                    opp.displayFreshness(), opp.quoteFreshness(), opp.executionFreshness(), opp.marketClosed());
             case BLOCK -> new LiveTraderDtos.RankedOpportunityDto(
                     opp.symbol(), opp.regime(), "AVOID", "RED", opp.badge(), opp.maturityState(),
                     Math.max(0, conviction - 20), opp.convictionVelocity(), opp.persistenceSeconds(),
@@ -134,7 +140,10 @@ public class BearishOperationalService {
                     opp.whyNow(), opp.entryZoneLabel(), "HIGH", opp.emergingFast(), true,
                     opp.updatedAt(), "LOW", opp.tradeLifecycle(), opp.velocityTrend(), opp.rvol(),
                     opp.stopLabel(), opp.targetLabel(), opp.projectedR(), opp.dataFreshness(),
-                    opp.reliabilityBoost(), false, opp.lastTickMs(), opp.putAssist(), opp.bearishOps());
+                    opp.reliabilityBoost(), false, opp.lastTickMs(), opp.putAssist(), opp.bearishOps(),
+                    opp.evaluationPrice(), opp.priceSource(), opp.priceAsOf(), opp.rvolStatus(),
+                    opp.rankingAlgorithmId(), opp.contractVersion(),
+                    opp.displayFreshness(), opp.quoteFreshness(), opp.executionFreshness(), opp.marketClosed());
             case NONE -> opp;
         };
     }
@@ -171,20 +180,18 @@ public class BearishOperationalService {
                 dto.executionQuality(), dto.entryZoneLabel(), dto.riskLabel(), dto.whyNow(),
                 dto.windowLabel(), dto.rvolLabel(),
                 o.bearishBias(), o.bearishLifecycle(), o.longSuppression(), o.deterioration(),
-                o.putAssistActive(), chip);
+                o.putAssistActive(), chip, dto.priceAsOf(), dto.priceSource(),
+                dto.evaluationPrice(), dto.rvol(), dto.rvolStatus(), dto.dataFreshness(),
+                dto.rankingAlgorithmId(), dto.contractVersion(),
+                dto.quoteFreshness(), dto.vwap(), dto.vwapStatus(), dto.vwapReason(), dto.marketClosed(),
+                dto.displayFreshness(), dto.executionFreshness());
     }
 
     private static LiveTraderDtos.RankedOpportunityDto scannerToRanked(
             ScannerOpportunityDto dto,
             LiveSymbolScanState state
     ) {
-        double rvol = 1.0;
-        if (dto.rvolLabel() != null && dto.rvolLabel().contains("x")) {
-            try {
-                rvol = Double.parseDouble(dto.rvolLabel().replaceAll("[^0-9.]", ""));
-            } catch (Exception ignored) {
-            }
-        }
+        Double rvol = null;
         boolean degrading = dto.deteriorationLevel() != null
                 && !"HEALTHY".equals(dto.deteriorationLevel());
         return new LiveTraderDtos.RankedOpportunityDto(
@@ -193,7 +200,13 @@ public class BearishOperationalService {
                 dto.institutionalPressure(), dto.expansionProbability(), state.dominanceScore(),
                 dto.whyNow(), dto.entryZoneLabel(), dto.riskLabel(), false, degrading,
                 System.currentTimeMillis(), "MEDIUM", "PERSISTING", "FLAT", rvol,
-                "—", "—", "—", "LIVE", 0, !"RED".equals(dto.tone()), state.lastEvalMs(), null, null);
+                "—", "—", "—",
+                com.tradingbot.intelligence.live.PriceFreshness.from(
+                        dto.priceSource(), null, com.tradingbot.services.MarketTime.nowLocal()),
+                0, !"RED".equals(dto.tone()), state.lastEvalMs(), null, null,
+                null, dto.priceSource(), dto.priceAsOf(), null,
+                com.tradingbot.scanner.contract.ScannerVersions.RANKING_ALGORITHM,
+                com.tradingbot.scanner.contract.ScannerVersions.RANKED_CONTRACT);
     }
 
     private static OperationalAssessment minimal(LiveTraderDtos.RankedOpportunityDto opp) {
@@ -201,7 +214,7 @@ public class BearishOperationalService {
                 "NONE", "HEALTHY", "NONE", "NEUTRAL", "AVOID", 0,
                 "NEUTRAL", false, null, null, List.of());
         return new OperationalAssessment(
-                new BearishStructureSignals(0, 0, 0, 0, 1, 0, false, false, false,
+                new BearishStructureSignals(0, 0, 0, 0, null, 0, false, false, false,
                         com.tradingbot.bearishassist.BearishBiasState.EARLY_WEAKNESS, "NEUTRAL", null, List.of()),
                 new BearishLongSuppressionEngine.SuppressionResult(LongSuppressionLevel.NONE, List.of()),
                 new BullishDeteriorationEngine.DeteriorationResult(BullishDeteriorationLevel.HEALTHY, List.of()),

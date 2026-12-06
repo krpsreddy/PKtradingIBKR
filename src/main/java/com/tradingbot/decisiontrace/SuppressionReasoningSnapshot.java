@@ -16,7 +16,7 @@ public record SuppressionReasoningSnapshot(
         int conviction,
         int dominance,
         int persistence,
-        double rvol,
+        Double rvol,
         int reliabilityModifier,
         boolean macroAllowed,
         boolean autoEntryAllowed,

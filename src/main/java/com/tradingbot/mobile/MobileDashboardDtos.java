@@ -30,7 +30,8 @@ public final class MobileDashboardDtos {
             LiveTraderDtos.ExecutionReadinessSnapshot executionReadiness,
             LiveTraderDtos.CurrentPositionSlotDto currentPositionSlot,
             List<LiveTraderDtos.MissedOpportunityMobileDto> missedOpportunities,
-            TradingReadinessDtos.TradingReadinessSnapshot tradingReadiness
+            TradingReadinessDtos.TradingReadinessSnapshot tradingReadiness,
+            LiveTraderDtos.PortfolioPopulationDto population
     ) {
     }
 }

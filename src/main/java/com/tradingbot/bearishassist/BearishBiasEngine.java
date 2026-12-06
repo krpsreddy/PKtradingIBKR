@@ -19,7 +19,7 @@ public class BearishBiasEngine {
             int velocity,
             int exhaustion,
             boolean degrading,
-            double rvol,
+            Double rvol,
             String regime,
             String velocityTrend,
             MarketStructureAssessment market
@@ -38,8 +38,8 @@ public class BearishBiasEngine {
         if (dominance < 70) bias += 10;
         if (conviction < 55) bias += 8;
         if (exhaustion >= 55) bias += 10;
-        if (rvol >= 1.8) bias += 6;
-        if (rvol < 0.9) bias -= 12;
+        if (rvol != null && rvol >= 1.8) bias += 6;
+        if (rvol != null && rvol < 0.9) bias -= 12;
 
         if (ctx != null) {
             if (vwapRejected(ctx)) bias += 18;

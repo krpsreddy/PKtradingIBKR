@@ -21,7 +21,10 @@ public final class DailyBarMath {
 
     private static final ZoneId US_EAST = ZoneId.of("America/New_York");
     private static final int ATR_PERIOD = 14;
-    private static final int MIN_BARS = 210;
+    /** EMA200 needs 200 bars plus a 10-bar warm-up. Below this a symbol is INSUFFICIENT_HISTORY. */
+    public static final int MIN_BARS = 210;
+    /** Minimum for stock-level metrics without EMA200 (EMA50 + ATR14 + 20d return); same as the swing scanner's MIN_CANDLES. */
+    public static final int MIN_STOCK_BARS = 60;
 
     private DailyBarMath() {
     }

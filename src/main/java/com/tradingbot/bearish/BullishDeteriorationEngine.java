@@ -31,7 +31,7 @@ public class BullishDeteriorationEngine {
         if (signals.distributionPersistence() >= 48) { pressure += 2; reasons.add("Distribution persistence rising"); }
         if (signals.rejectionPersistence() >= 55) { pressure += 2; reasons.add("Rejection persistence increasing"); }
         if (signals.vwapAcceptanceLost()) { pressure += 2; reasons.add("VWAP acceptance lost"); }
-        if (signals.downsideRvol() >= 1.8 && opp.convictionVelocity() < 0) {
+        if (signals.downsideRvol() != null && signals.downsideRvol() >= 1.8 && opp.convictionVelocity() < 0) {
             pressure += 1;
             reasons.add("Downside RVOL expanding");
         }

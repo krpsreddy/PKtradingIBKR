@@ -17,7 +17,7 @@ public class ScannerSymbolAuditEntry {
     private String lifecycle;
     private int dominance;
     private int persistence;
-    private double rvol;
+    private Double rvol;
     private int integrity;
     private boolean streamVerified;
     private String rejectionReason;
@@ -53,8 +53,8 @@ public class ScannerSymbolAuditEntry {
     public void setDominance(int dominance) { this.dominance = dominance; }
     public int getPersistence() { return persistence; }
     public void setPersistence(int persistence) { this.persistence = persistence; }
-    public double getRvol() { return rvol; }
-    public void setRvol(double rvol) { this.rvol = rvol; }
+    public Double getRvol() { return rvol; }
+    public void setRvol(Double rvol) { this.rvol = rvol; }
     public int getIntegrity() { return integrity; }
     public void setIntegrity(int integrity) { this.integrity = integrity; }
     public boolean isStreamVerified() { return streamVerified; }

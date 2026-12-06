@@ -19,7 +19,13 @@ public class DailyTrendPersistenceService {
 
     @Transactional
     public void persist(DailyTrendMetrics m) {
-        if (!m.valid() || m.asOfDate() == null) {
+        if (m == null || m.asOfDate() == null) {
+            return;
+        }
+        if (!m.valid()) {
+            // Stock-level metrics without full scores (short history or SPY/QQQ unavailable):
+            // keep the regime label + warning; score/RS rows need every score, so they are not written.
+            persistRegimeOnly(m);
             return;
         }
         LocalDateTime now = LocalDateTime.now();
@@ -86,6 +92,37 @@ public class DailyTrendPersistenceService {
                                 .computedAt(now)
                                 .build())
                 );
+    }
+
+    @Transactional
+    public void persistRegimeOnly(DailyTrendMetrics m) {
+        if (m == null || m.asOfDate() == null || !m.stockMetricsAvailable()) {
+            return;
+        }
+        LocalDateTime now = LocalDateTime.now();
+        String sym = m.symbol().toUpperCase();
+        String summary = truncate(m.regimeSummary(), 512);
+        regimeRepository.findBySymbolAndAsOfDate(sym, m.asOfDate())
+                .ifPresentOrElse(
+                        existing -> {
+                            existing.setRegime(m.regime().name());
+                            existing.setSummary(summary);
+                            existing.setComputedAt(now);
+                            regimeRepository.save(existing);
+                        },
+                        () -> regimeRepository.save(DailyRegime.builder()
+                                .symbol(sym)
+                                .asOfDate(m.asOfDate())
+                                .regime(m.regime().name())
+                                .summary(summary)
+                                .computedAt(now)
+                                .build())
+                );
+    }
+
+    private static String truncate(String s, int max) {
+        if (s == null || s.length() <= max) return s;
+        return s.substring(0, max);
     }
 
     private void updateScore(DailyTrendScore existing, DailyTrendMetrics m, LocalDateTime now) {

@@ -20,7 +20,8 @@ public class LiveTraderRuntimeState {
     private final BearishAssistService bearishAssistService;
     private final RuntimeExecutionSafetyGuard runtimeSafetyGuard;
 
-    private final AtomicBoolean scanningEnabled = new AtomicBoolean(true);
+    /** Fresh process starts off. Only PUT /api/live-trader/runtime/scanning turns this on. */
+    private final AtomicBoolean scanningEnabled = new AtomicBoolean(false);
     private final AtomicBoolean telegramEnabled = new AtomicBoolean(false);
     private final AtomicBoolean autoExecutionEnabled = new AtomicBoolean(false);
     private final AtomicBoolean killSwitchActive = new AtomicBoolean(false);
@@ -50,7 +51,11 @@ public class LiveTraderRuntimeState {
     public void apply(LiveTraderDtos.SetRuntimeControlsRequest req) {
         if (req == null) return;
         runtimeSafetyGuard.validateRuntimeControlUpdate(req.executionMode(), req.autoExecutionEnabled());
-        if (req.scanningEnabled() != null) scanningEnabled.set(req.scanningEnabled());
+        // The aggregate runtime update may turn scanning off. Only the dedicated
+        // scanning endpoint may turn it on.
+        if (Boolean.FALSE.equals(req.scanningEnabled())) {
+            scanningEnabled.set(false);
+        }
         if (req.telegramEnabled() != null) telegramEnabled.set(req.telegramEnabled());
         if (req.autoExecutionEnabled() != null) {
             autoExecutionEnabled.set(runtimeSafetyGuard.coerceAutoExecutionEnabled(req.autoExecutionEnabled()));
@@ -64,6 +69,17 @@ public class LiveTraderRuntimeState {
         if (req.bearishAssistMode() != null) {
             bearishAssistService.setMode(req.bearishAssistMode());
         }
+    }
+
+    /**
+     * Changes only the scanning flag. Does not change execution mode, auto-execution,
+     * Telegram, the kill switch, paper mode, or broker connectivity.
+     */
+    public void setScanningEnabled(boolean enabled) {
+        if (enabled && killSwitchActive.get()) {
+            throw new IllegalStateException("Kill switch is active; scanning stays off");
+        }
+        scanningEnabled.set(enabled);
     }
 
     public void activateKillSwitch() {

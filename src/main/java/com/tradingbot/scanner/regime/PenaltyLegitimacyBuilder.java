@@ -16,7 +16,7 @@ public final class PenaltyLegitimacyBuilder {
             int pmScore,
             double gapPct,
             int pmPenalty,
-            double rvol,
+            Double rvol,
             int rvolPenalty,
             boolean rvolPenaltySuppressed,
             String suppressionLevel,
@@ -27,7 +27,9 @@ public final class PenaltyLegitimacyBuilder {
             int otherPenalty
     ) {
         String pmReason = PenaltyLegitimacyRules.formatPmReason(pmState, pmScore, gapPct, pmPenalty);
-        String rvolReason = rvolPenaltySuppressed
+        String rvolReason = rvol == null
+                ? "RVOL unavailable; numeric penalty not applied"
+                : rvolPenaltySuppressed
                 ? PenaltyLegitimacyRules.formatRvolBypassReason(rvol)
                 : PenaltyLegitimacyRules.formatRvolReason(rvol, rvolPenalty);
         String supportReason = PenaltyLegitimacyRules.formatSupportReason(suppressionLevel, supportPenalty);
@@ -52,7 +54,7 @@ public final class PenaltyLegitimacyBuilder {
             int pmScore,
             double gapPct,
             int pmPenalty,
-            double rvol,
+            Double rvol,
             int rvolPenalty,
             boolean rvolPenaltySuppressed,
             String suppressionLevel,
@@ -78,7 +80,7 @@ public final class PenaltyLegitimacyBuilder {
                     "RVOL",
                     rvolPenalty,
                     "Relative volume below minimum threshold",
-                    String.format(Locale.US, "%.2f", rvol),
+                    rvol == null ? "unavailable" : String.format(Locale.US, "%.2f", rvol),
                     String.format(Locale.US, ">= %.1f required", PenaltyLegitimacyRules.RVOL_THRESHOLD),
                     true
             ));
@@ -87,7 +89,7 @@ public final class PenaltyLegitimacyBuilder {
                     "RVOL",
                     0,
                     "RVOL_DATA_FAILURE failsafe active",
-                    String.format(Locale.US, "%.2f", rvol),
+                    rvol == null ? "unavailable" : String.format(Locale.US, "%.2f", rvol),
                     "penalty suppressed",
                     false
             ));

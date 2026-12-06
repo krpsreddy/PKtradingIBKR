@@ -11,10 +11,10 @@ import com.tradingbot.livetrader.LiveTraderSnapshotService;
 import com.tradingbot.livetrader.readiness.ExecutionReadinessService;
 import com.tradingbot.system.readiness.TradingReadinessDtos;
 import com.tradingbot.system.readiness.TradingReadinessService;
-import com.tradingbot.paper.PaperExecutionAnalyticsService;
 import com.tradingbot.paper.PaperExecutionMode;
+import com.tradingbot.paper.PaperPortfolioMath;
+import com.tradingbot.paper.PaperPortfolioSnapshotService;
 import com.tradingbot.paper.ActivePositionViewService;
-import com.tradingbot.paper.PaperExecutionResearchService;
 import com.tradingbot.scanner.audit.ScannerAuditDtos;
 import com.tradingbot.scanner.audit.ScannerMissedOpportunityAuditService;
 import lombok.RequiredArgsConstructor;
@@ -46,8 +46,7 @@ public class MobileDashboardPublisher {
     private final LiveTraderRuntimeState runtimeState;
     private final LiveTraderOperationalService operationalService;
     private final LiveTraderAutoExecutionHook autoExecutionHook;
-    private final PaperExecutionResearchService paperExecutionResearchService;
-    private final PaperExecutionAnalyticsService paperAnalyticsService;
+    private final PaperPortfolioSnapshotService portfolioSnapshotService;
     private final MarketHeartbeatService marketHeartbeatService;
     private final DynamicLiveStreamOrchestrator streamOrchestrator;
     private final ExecutionReadinessService executionReadinessService;
@@ -84,9 +83,9 @@ public class MobileDashboardPublisher {
                 autoExecutionHook.maybeExecute(tier1);
             }
 
-            var activeEntities = safeActiveEntities();
+            var portfolio = portfolioSnapshotService.capture(java.time.Instant.now());
+            var activeEntities = portfolio.active();
             var active = safeEnrichActive(activeEntities);
-            PaperExecutionDtos.ExecutionAnalyticsDto analytics = safeAnalytics();
             LiveTraderDtos.CurrentPositionSlotDto slot = buildCurrentSlot(activeEntities, active);
 
             cache.set(new MobileDashboardDtos.MobileDashboardDto(
@@ -95,27 +94,23 @@ public class MobileDashboardPublisher {
                     tier1,
                     snapshotService.liveScanTier1FromCache(LIVE_SCAN_LIMIT),
                     active,
-                    snapshotService.buildPnlForViewer(active, analytics),
+                    portfolio.pnl(),
                     operationalService.monitorFromCache(),
                     marketHeartbeatService.heartbeat(),
                     snapshotService.buildPaperStatusForViewer(mode),
                     snapshotService.buildAdvisoriesForViewer(tier1),
                     snapshotService.topBearishForViewer(tier1),
                     streamOrchestrator.snapshot(),
-                    analytics,
+                    portfolio.analytics(),
                     safeExecutionReadiness(),
                     slot,
                     missed,
-                    safeTradingReadiness()
+                    safeTradingReadiness(),
+                    portfolio.population()
             ));
         } catch (Exception ex) {
             log.warn("Mobile dashboard publish degraded (missed={}): {}", missed.size(), ex.getMessage());
-            try {
-                cache.set(degradedCache(missed));
-            } catch (Exception degradedEx) {
-                log.warn("Degraded mobile dashboard cache failed: {}", degradedEx.getMessage());
-                cache.set(fastCache(missed));
-            }
+            cache.set(degradedCache(missed));
         }
     }
 
@@ -138,12 +133,7 @@ public class MobileDashboardPublisher {
                 tier1,
                 liveScan,
                 List.of(),
-                new LiveTraderDtos.PnlSummaryDto(
-                        java.math.BigDecimal.ZERO,
-                        java.math.BigDecimal.ZERO,
-                        0, 0,
-                        java.math.BigDecimal.ZERO,
-                        0),
+                PaperPortfolioMath.unavailablePnl(java.time.Instant.now()),
                 operationalService.monitorFromCache(),
                 null,
                 PaperExecutionDtos.ExecutionStatusDto.builder().mode(runtimeState.getExecutionMode()).build(),
@@ -154,26 +144,9 @@ public class MobileDashboardPublisher {
                 emptyReadiness(),
                 null,
                 missed,
-                safeTradingReadiness()
+                safeTradingReadiness(),
+                PaperPortfolioMath.unavailable(java.time.Instant.now())
         );
-    }
-
-    private List<com.tradingbot.models.PaperExecutionRecord> safeActiveEntities() {
-        try {
-            return paperExecutionResearchService.activeRecords();
-        } catch (Exception ex) {
-            log.warn("Active positions unavailable: {}", ex.getMessage());
-            return List.of();
-        }
-    }
-
-    private PaperExecutionDtos.ExecutionAnalyticsDto safeAnalytics() {
-        try {
-            return paperAnalyticsService.buildAnalytics();
-        } catch (Exception ex) {
-            log.warn("Paper analytics unavailable: {}", ex.getMessage());
-            return null;
-        }
     }
 
     private List<PaperExecutionDtos.PaperExecutionRecordDto> safeEnrichActive(
@@ -198,12 +171,7 @@ public class MobileDashboardPublisher {
                 tier1,
                 tier1,
                 List.of(),
-                new LiveTraderDtos.PnlSummaryDto(
-                        java.math.BigDecimal.ZERO,
-                        java.math.BigDecimal.ZERO,
-                        0, 0,
-                        java.math.BigDecimal.ZERO,
-                        0),
+                PaperPortfolioMath.unavailablePnl(java.time.Instant.now()),
                 new LiveTraderDtos.OperationalMonitorDto(
                         false, false, false, "OFFLINE",
                         false, false, false, 0, 0, 0, 0,
@@ -218,7 +186,8 @@ public class MobileDashboardPublisher {
                 emptyReadiness(),
                 null,
                 missed,
-                emptyTradingReadiness()
+                emptyTradingReadiness(),
+                PaperPortfolioMath.unavailable(java.time.Instant.now())
         );
     }
 
@@ -237,7 +206,7 @@ public class MobileDashboardPublisher {
                 tier1,
                 tier1,
                 List.of(),
-                snapshotService.buildPnlForViewer(List.of(), null),
+                PaperPortfolioMath.unavailablePnl(java.time.Instant.now()),
                 operationalService.monitorFromCache(),
                 marketHeartbeatService.heartbeat(),
                 PaperExecutionDtos.ExecutionStatusDto.builder().mode(runtimeState.getExecutionMode()).build(),
@@ -248,16 +217,17 @@ public class MobileDashboardPublisher {
                 emptyReadiness(),
                 null,
                 missed,
-                safeTradingReadiness()
+                safeTradingReadiness(),
+                PaperPortfolioMath.unavailable(java.time.Instant.now())
         );
     }
 
     private LiveTraderDtos.ExecutionReadinessSnapshot safeExecutionReadiness() {
         try {
             return CompletableFuture.supplyAsync(executionReadinessService::evaluate)
-                    .get(5, TimeUnit.SECONDS);
+                    .get(3, TimeUnit.SECONDS);
         } catch (TimeoutException ex) {
-            log.warn("Execution readiness timed out after 5s");
+            log.warn("Execution readiness timed out after 3s");
             return emptyReadiness();
         } catch (Exception ex) {
             log.warn("Execution readiness unavailable: {}", ex.getMessage());
@@ -288,12 +258,7 @@ public class MobileDashboardPublisher {
                 emptyTier1,
                 emptyTier1,
                 java.util.List.of(),
-                new LiveTraderDtos.PnlSummaryDto(
-                        java.math.BigDecimal.ZERO,
-                        java.math.BigDecimal.ZERO,
-                        0, 0,
-                        java.math.BigDecimal.ZERO,
-                        0),
+                PaperPortfolioMath.unavailablePnl(java.time.Instant.EPOCH),
                 new LiveTraderDtos.OperationalMonitorDto(
                         false, false, false, "OFFLINE",
                         false, false, false, 0, 0, 0, 0,
@@ -308,7 +273,8 @@ public class MobileDashboardPublisher {
                 emptyReadiness(),
                 null,
                 java.util.List.of(),
-                emptyTradingReadiness()
+                emptyTradingReadiness(),
+                PaperPortfolioMath.unavailable(java.time.Instant.EPOCH)
         );
     }
 
@@ -375,9 +341,9 @@ public class MobileDashboardPublisher {
     private TradingReadinessDtos.TradingReadinessSnapshot safeTradingReadiness() {
         try {
             return CompletableFuture.supplyAsync(tradingReadinessService::evaluate)
-                    .get(5, TimeUnit.SECONDS);
+                    .get(2, TimeUnit.SECONDS);
         } catch (TimeoutException ex) {
-            log.warn("Trading readiness timed out after 5s");
+            log.warn("Trading readiness timed out after 2s");
             return emptyTradingReadiness();
         } catch (Exception ex) {
             log.warn("Trading readiness unavailable: {}", ex.getMessage());

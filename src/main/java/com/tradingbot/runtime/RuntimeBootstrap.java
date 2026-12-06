@@ -36,7 +36,7 @@ public class RuntimeBootstrap {
         if (runtimeProfile.isPaperRuntime() && runtimeProfile.allowsAutoPaper()) {
             paperExecutionState.setMode(PaperExecutionMode.PAPER_RESEARCH);
             runtimeState.apply(new LiveTraderDtos.SetRuntimeControlsRequest(
-                    true,
+                    false,
                     null,
                     true,
                     PaperExecutionMode.PAPER_RESEARCH,
@@ -47,7 +47,7 @@ public class RuntimeBootstrap {
         }
         paperExecutionState.setMode(PaperExecutionMode.OFF);
         runtimeState.apply(new LiveTraderDtos.SetRuntimeControlsRequest(
-                true,
+                false,
                 null,
                 false,
                 PaperExecutionMode.OFF,

@@ -14,7 +14,7 @@ import org.springframework.stereotype.Service;
 import java.util.Locale;
 import java.util.Optional;
 
-/** Phase 237.5 — canonical RVOL resolution (daily candle first). */
+/** Same-time session RVOL when the hydrator marked it OK. Daily volume stays an audit baseline and is not the ratio. */
 @Service
 @RequiredArgsConstructor
 public class RvolResolutionService {
@@ -24,8 +24,8 @@ public class RvolResolutionService {
     private final CandleAggregatorService candleAggregatorService;
 
     /**
-     * Resolution order for computed RVOL:
-     * 1–3 daily / symbol baseline denominators, then 4–5 live fallbacks, else NONE.
+     * Returns the same-time RVOL already stored on the context.
+     * Daily and symbol average volumes are recorded for audit only.
      */
     public RvolResolved resolve(String symbol, SymbolContext ctx) {
         if (symbol == null || symbol.isBlank()) {
@@ -65,53 +65,20 @@ public class RvolResolutionService {
             baselineSource = RvolSource.TRADING_SYMBOL_AVG;
         }
 
-        if (todayVolume > 0 && baseline > 0) {
-            return new RvolResolved(
-                    (double) todayVolume / baseline,
-                    baselineSource,
-                    avg20,
-                    avg50,
-                    baseline,
-                    todayVolume
-            );
-        }
-
-        if (ctx != null && ctx.getLiveEstimatedRvol() != null && ctx.getLiveEstimatedRvol() > 0) {
-            return new RvolResolved(
-                    ctx.getLiveEstimatedRvol(),
-                    RvolSource.LIVE_ESTIMATED,
-                    avg20,
-                    avg50,
-                    baseline,
-                    todayVolume
-            );
-        }
-
-        if (ctx != null && ctx.getRelativeVolume() != null && ctx.getRelativeVolume() > 0
-                && baselineSource == RvolSource.NONE) {
+        if (ctx != null && ctx.getRelativeVolume() != null && SameTimeRvol.OK.equals(ctx.getRvolStatus())) {
             return new RvolResolved(
                     ctx.getRelativeVolume(),
-                    RvolSource.CONTEXT_RELATIVE,
+                    RvolSource.COMPUTED_SESSION,
                     avg20,
                     avg50,
                     baseline,
-                    todayVolume
+                    todayVolume,
+                    SameTimeRvol.OK
             );
         }
-
-        IndicatorDto ind = ctx != null ? ctx.getLatestIndicators() : null;
-        if (ind != null && ind.getRelativeVolume() > 0) {
-            return new RvolResolved(
-                    ind.getRelativeVolume(),
-                    RvolSource.CONTEXT_RELATIVE,
-                    avg20,
-                    avg50,
-                    baseline,
-                    todayVolume
-            );
-        }
-
-        return new RvolResolved(0, RvolSource.NONE, avg20, avg50, baseline, todayVolume);
+        String sufficiency = ctx != null && ctx.getRvolStatus() != null
+                ? ctx.getRvolStatus() : SameTimeRvol.INSUFFICIENT_HISTORY;
+        return new RvolResolved(null, RvolSource.NONE, avg20, avg50, baseline, todayVolume, sufficiency);
     }
 
     /** Hydrate SymbolContext before live scan / regime evaluation. */
@@ -123,31 +90,27 @@ public class RvolResolutionService {
         DailyVolumeProfile profile = dailyVolumeProfileService.getDailyVolumeProfile(symbol);
         ctx.setDailyAvgVolume20d(profile.avgVolume20d());
         ctx.setDailyAvgVolume50d(profile.avgVolume50d());
-        ctx.setRvolBaselineSource(resolved.sourceLabel());
+        if (!SameTimeRvol.OK.equals(ctx.getRvolStatus())) {
+            ctx.setRvolBaselineSource(resolved.sufficiency());
+            ctx.setRelativeVolume(null);
+        } else {
+            ctx.setRvolBaselineSource(resolved.sourceLabel());
+        }
         if (profile.avgVolume20d() > 0) {
             ctx.setAvgDailyVolume(profile.avgVolume20d());
-        }
-        if (resolved.computedRvol() > 0) {
-            ctx.setRelativeVolume(resolved.computedRvol());
         }
         return resolved;
     }
 
-    public double resolveFromLabel(String rvolLabel, SymbolContext ctx) {
-        if (ctx != null && ctx.getRelativeVolume() != null && ctx.getRelativeVolume() > 0) {
-            return ctx.getRelativeVolume();
+    /**
+     * Ranking and audit input from a hydrated context only.
+     * A display label is not a measurement, including when the context is missing.
+     */
+    public Double resolveFromLabel(String rvolLabel, SymbolContext ctx) {
+        if (ctx == null || !SameTimeRvol.OK.equals(ctx.getRvolStatus()) || ctx.getRelativeVolume() == null) {
+            return null;
         }
-        RvolResolved resolved = ctx != null ? resolve(ctx.getSymbol(), ctx) : RvolResolved.none();
-        if (resolved.computedRvol() > 0) {
-            return resolved.computedRvol();
-        }
-        if (rvolLabel != null && rvolLabel.contains("x")) {
-            try {
-                return Double.parseDouble(rvolLabel.replaceAll("[^0-9.]", ""));
-            } catch (Exception ignored) {
-            }
-        }
-        return 0;
+        return ctx.getRelativeVolume();
     }
 
     private long todayVolume(String symbol) {

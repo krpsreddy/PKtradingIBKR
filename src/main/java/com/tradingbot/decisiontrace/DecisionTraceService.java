@@ -396,7 +396,7 @@ public class DecisionTraceService {
                     .conviction(e.conviction())
                     .dominance(e.dominance())
                     .persistence(e.persistence())
-                    .rvol(BigDecimal.valueOf(e.rvol()).setScale(3, RoundingMode.HALF_UP))
+                    .rvol(e.rvol() == null ? null : BigDecimal.valueOf(e.rvol()).setScale(3, RoundingMode.HALF_UP))
                     .orchestrationState(e.orchestrationState());
         } else if (snap instanceof ExitReasoningSnapshot x) {
             b.marketStructure(x.marketStructureShift())
@@ -417,7 +417,7 @@ public class DecisionTraceService {
                     .conviction(s.conviction())
                     .dominance(s.dominance())
                     .persistence(s.persistence())
-                    .rvol(BigDecimal.valueOf(s.rvol()).setScale(3, RoundingMode.HALF_UP));
+                    .rvol(s.rvol() == null ? null : BigDecimal.valueOf(s.rvol()).setScale(3, RoundingMode.HALF_UP));
         } else if (snap instanceof ReplacementReasoningSnapshot r) {
             b.marketStructure(r.marketStructure())
                     .entryQuality(r.entryQuality())

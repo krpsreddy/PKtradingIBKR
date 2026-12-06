@@ -85,10 +85,16 @@ public final class DailyIntelligenceDtos {
             String parabolicNote
     ) {
         public static DailySymbolIntelligenceDto invalid(String symbol) {
+            return invalid(symbol, "Insufficient daily history");
+        }
+
+        /** Reason carries INSUFFICIENT_HISTORY / MARKET_DATA_UNAVAILABLE text from DailyTrendMetrics. */
+        public static DailySymbolIntelligenceDto invalid(String symbol, String reason) {
+            String r = reason == null || reason.isBlank() ? "Insufficient daily history" : reason;
             return new DailySymbolIntelligenceDto(
                     symbol, "—", "AVOID", "AVOID", 0, 0, 0, 0, 0, 0,
-                    0, 0, 0, "HIGH", "Insufficient daily history",
-                    List.of(), List.of("Insufficient daily history"), List.of(), null
+                    0, 0, 0, "HIGH", r,
+                    List.of(), List.of(r), List.of(), null
             );
         }
     }

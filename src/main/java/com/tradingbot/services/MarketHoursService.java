@@ -2,7 +2,6 @@ package com.tradingbot.services;
 
 import org.springframework.stereotype.Service;
 
-import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -14,6 +13,12 @@ public class MarketHoursService {
 
     public static final ZoneId MARKET_ZONE = ZoneId.of("America/New_York");
 
+    private final SessionCalendar calendar;
+
+    public MarketHoursService(SessionCalendar calendar) {
+        this.calendar = calendar;
+    }
+
     /** Opening momentum detector window (separate from regular 9:35 signal window). */
     private static final LocalTime OPEN_MOM_START = LocalTime.of(9, 30);
     private static final LocalTime OPEN_MOM_END = LocalTime.of(9, 45);
@@ -23,24 +28,16 @@ public class MarketHoursService {
     private static final LocalTime RECOVERY_FAIL_START = LocalTime.of(10, 30);
     private static final LocalTime RECOVERY_FAIL_END = LocalTime.of(15, 0);
 
-    /** Signal generation window */
+    /** Signal generation window. The calendar close cuts this short on an early-close day. */
     private static final LocalTime SIGNAL_START = LocalTime.of(9, 35);
     private static final LocalTime SIGNAL_END = LocalTime.of(15, 30);
-
-    /** Regular trading session (RTH) for chart display */
-    private static final LocalTime RTH_OPEN = LocalTime.of(9, 30);
-    private static final LocalTime RTH_CLOSE = LocalTime.of(16, 0);
 
     public boolean isMarketOpen() {
         return isMarketOpen(MarketTime.now());
     }
 
     public boolean isMarketOpen(ZonedDateTime estTime) {
-        if (!isWeekday(estTime)) {
-            return false;
-        }
-        LocalTime time = estTime.toLocalTime();
-        return !time.isBefore(SIGNAL_START) && !time.isAfter(SIGNAL_END);
+        return inWindow(estTime, SIGNAL_START, SIGNAL_END, true);
     }
 
     public boolean isOpenMomentumWindow() {
@@ -48,11 +45,7 @@ public class MarketHoursService {
     }
 
     public boolean isOpenMomentumWindow(ZonedDateTime estTime) {
-        if (!isWeekday(estTime)) {
-            return false;
-        }
-        LocalTime time = estTime.toLocalTime();
-        return !time.isBefore(OPEN_MOM_START) && !time.isAfter(OPEN_MOM_END);
+        return inWindow(estTime, OPEN_MOM_START, OPEN_MOM_END, true);
     }
 
     public boolean isOpenScoutWindow() {
@@ -60,11 +53,7 @@ public class MarketHoursService {
     }
 
     public boolean isOpenScoutWindow(ZonedDateTime estTime) {
-        if (!isWeekday(estTime)) {
-            return false;
-        }
-        LocalTime time = estTime.toLocalTime();
-        return !time.isBefore(OPEN_MOM_START) && time.isBefore(OPEN_SCOUT_END);
+        return inWindow(estTime, OPEN_MOM_START, OPEN_SCOUT_END, false);
     }
 
     public boolean isOpenScoutRankingWindow() {
@@ -72,12 +61,7 @@ public class MarketHoursService {
     }
 
     public boolean isOpenMomentumRankingWindow() {
-        ZonedDateTime now = MarketTime.now();
-        if (!isWeekday(now)) {
-            return false;
-        }
-        LocalTime time = now.toLocalTime();
-        return !time.isBefore(OPEN_MOM_START) && !time.isAfter(OPEN_MOM_RANK_END);
+        return inWindow(MarketTime.now(), OPEN_MOM_START, OPEN_MOM_RANK_END, true);
     }
 
     public boolean isOpenFailWindow() {
@@ -85,11 +69,7 @@ public class MarketHoursService {
     }
 
     public boolean isOpenFailWindow(ZonedDateTime estTime) {
-        if (!isWeekday(estTime)) {
-            return false;
-        }
-        LocalTime time = estTime.toLocalTime();
-        return !time.isBefore(SIGNAL_START) && !time.isAfter(OPEN_FAIL_END);
+        return inWindow(estTime, SIGNAL_START, OPEN_FAIL_END, true);
     }
 
     public boolean isRecoveryFailWindow() {
@@ -97,24 +77,22 @@ public class MarketHoursService {
     }
 
     public boolean isRecoveryFailWindow(ZonedDateTime estTime) {
-        if (!isWeekday(estTime)) {
-            return false;
-        }
-        LocalTime time = estTime.toLocalTime();
-        return !time.isBefore(RECOVERY_FAIL_START) && !time.isAfter(RECOVERY_FAIL_END);
+        return inWindow(estTime, RECOVERY_FAIL_START, RECOVERY_FAIL_END, true);
     }
 
     public String getMarketStatus() {
         return isMarketOpen() ? "MARKET OPEN" : "MARKET CLOSED";
     }
 
+    /**
+     * Naive candle opens are Eastern wall-clock times, same as {@link MarketTime#toMarketZoned}.
+     * A holiday is not a regular session. An early close rejects bars at or after 13:00 ET.
+     */
     public boolean isRegularSessionCandle(LocalDateTime openTime) {
-        ZonedDateTime z = MarketTime.toMarketZoned(openTime);
-        if (!isWeekday(z)) {
+        if (openTime == null) {
             return false;
         }
-        LocalTime t = z.toLocalTime();
-        return !t.isBefore(RTH_OPEN) && t.isBefore(RTH_CLOSE);
+        return calendar.isRegularSessionBarOpen(MarketTime.toMarketZoned(openTime));
     }
 
     public String formatEstNow() {
@@ -123,36 +101,30 @@ public class MarketHoursService {
         return now.toLocalTime().withNano(0).toString() + " " + suffix;
     }
 
-    /** Most recent completed regular session (ET). Before 16:00 on a weekday → prior session. */
+    /** Most recent session that has already reached its calendar close (16:00 ET, or 13:00 on an early close). */
     public LocalDate lastTradingDay() {
         return lastTradingDay(MarketTime.now());
     }
 
     public LocalDate lastTradingDay(ZonedDateTime estTime) {
-        ZonedDateTime t = estTime.withZoneSameInstant(MARKET_ZONE);
-        DayOfWeek day = t.getDayOfWeek();
-        if (day == DayOfWeek.SATURDAY) {
-            return t.minusDays(1).toLocalDate();
-        }
-        if (day == DayOfWeek.SUNDAY) {
-            return t.minusDays(2).toLocalDate();
-        }
-        if (t.toLocalTime().isBefore(RTH_CLOSE)) {
-            return previousTradingDay(t.toLocalDate());
-        }
-        return t.toLocalDate();
+        return calendar.lastCompletedSession(estTime);
     }
 
-    private LocalDate previousTradingDay(LocalDate date) {
-        LocalDate prev = date.minusDays(1);
-        while (prev.getDayOfWeek() == DayOfWeek.SATURDAY || prev.getDayOfWeek() == DayOfWeek.SUNDAY) {
-            prev = prev.minusDays(1);
+    /**
+     * True when {@code estTime} falls in {@code [start, end]} on a trading day and is still before the
+     * calendar close. {@code endInclusive} matches the previous window bounds. A holiday or a time at
+     * or after the early close is outside every window.
+     */
+    private boolean inWindow(ZonedDateTime estTime, LocalTime start, LocalTime end, boolean endInclusive) {
+        ZonedDateTime et = estTime.withZoneSameInstant(MARKET_ZONE);
+        LocalTime close = calendar.closeTime(et.toLocalDate());
+        if (close == null) {
+            return false;
         }
-        return prev;
-    }
-
-    private boolean isWeekday(ZonedDateTime estTime) {
-        DayOfWeek day = estTime.getDayOfWeek();
-        return day != DayOfWeek.SATURDAY && day != DayOfWeek.SUNDAY;
+        LocalTime time = et.toLocalTime();
+        if (time.isBefore(start) || !time.isBefore(close)) {
+            return false;
+        }
+        return endInclusive ? !time.isAfter(end) : time.isBefore(end);
     }
 }

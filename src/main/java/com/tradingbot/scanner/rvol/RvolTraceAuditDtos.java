@@ -50,7 +50,7 @@ public final class RvolTraceAuditDtos {
             long averageVolume50dUsed,
             long baselineVolumeUsed,
             String sourceUsed,
-            double computedRvol,
+            Double computedRvol,
             String rvolSource,
             List<String> resolutionSteps
     ) {
@@ -70,7 +70,7 @@ public final class RvolTraceAuditDtos {
             long averageVolume50dUsed,
             String sourceUsed,
             long todayVolume,
-            double computedRvol,
+            Double computedRvol,
             String rvolSource,
             String failureReason,
             String scannerFailureReason,

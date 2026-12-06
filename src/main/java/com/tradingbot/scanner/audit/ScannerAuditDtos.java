@@ -19,7 +19,7 @@ public final class ScannerAuditDtos {
             int riskScore,
             int dominance,
             int persistence,
-            double rvol,
+            Double rvol,
             int integrity,
             boolean streamVerified,
             String opportunityStatus,

@@ -18,7 +18,9 @@ public class SymbolContext {
     private volatile boolean historicalLoaded;
     private volatile boolean liveSubscribed;
     private volatile boolean loadingHistorical;
-    private volatile String trend = "neutral";
+    /** bullish, bearish, or neutral. Null when indicators have not established a trend. */
+    private volatile String trend;
+    private volatile String rvolStatus;
     private volatile Double lastPrice;
     private volatile Double relativeVolume;
     private volatile String signalState = "NONE";
@@ -34,6 +36,10 @@ public class SymbolContext {
     private volatile java.time.LocalDate premarketSessionDate;
     private volatile java.math.BigDecimal sessionOpenPrice;
     private volatile java.math.BigDecimal liveVwap;
+    /** America/New_York open of the bar that supplied {@link #lastPrice}. */
+    private volatile java.time.LocalDateTime priceAsOf;
+    /** LIVE_TICK, LAST_COMPLETED_BAR, or NONE. */
+    private volatile String priceSource;
     private volatile Double liveEstimatedRvol;
     private volatile Double liveBodyStrength;
     private volatile Long avgDailyVolume;

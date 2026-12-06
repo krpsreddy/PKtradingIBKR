@@ -13,7 +13,7 @@ public final class RvolHealthAuditDtos {
             long todayVolume,
             long averageVolume20d,
             long averageVolume50d,
-            double computedRvol,
+            Double computedRvol,
             String rvolSource,
             Long lastVolumeTimestamp,
             boolean hasLiveVolume,
