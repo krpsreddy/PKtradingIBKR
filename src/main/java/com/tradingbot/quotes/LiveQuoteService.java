@@ -22,8 +22,6 @@ import java.util.concurrent.ConcurrentHashMap;
 @RequiredArgsConstructor
 public class LiveQuoteService {
 
-    private static final long STALE_MS = 8_000;
-
     private final IBKRClientService ibkrClientService;
     private final SubscriptionManagerService subscriptionManager;
     private final CandleHistoryService candleHistoryService;
@@ -51,11 +49,12 @@ public class LiveQuoteService {
                 subscriptionManager.subscribeIfNeeded(sym);
             }
 
-            Double price = ibkrClientService.getLastPrice(sym);
-            if (price == null) {
-                price = lastCandleClose(sym);
-            }
-            if (price == null) {
+            Double last = ibkrClientService.getLastPrice(sym);
+            Long tickMs = ibkrClientService.getLastTickEpochMs(sym);
+            Double candle = last == null || last <= 0 ? lastCandleClose(sym) : null;
+            QuotePriceSelection.Selection selected = QuotePriceSelection.select(
+                    last, tickMs, candle, streaming, now);
+            if (selected == null) {
                 continue;
             }
 
@@ -63,21 +62,23 @@ public class LiveQuoteService {
             Double change = null;
             Double changePct = null;
             if (ref != null && ref > 0) {
-                change = price - ref;
+                change = selected.price() - ref;
                 changePct = (change / ref) * 100.0;
             }
 
-            Long tickMs = ibkrClientService.getLastTickEpochMs(sym);
-            boolean stale = !streaming || tickMs == null || (now - tickMs) > STALE_MS;
-            long ts = tickMs != null ? tickMs / 1000L : now / 1000L;
+            long ts = selected.tickEpochMs() != null && selected.tickEpochMs() > 0
+                    ? selected.tickEpochMs() / 1000L
+                    : 0L;
 
             out.put(sym, new QuoteDto(
-                    round(price),
+                    round(selected.price()),
                     change != null ? round(change) : null,
                     changePct != null ? round(changePct) : null,
                     ibkrClientService.getLastVolume(sym),
                     ts,
-                    stale
+                    selected.stale(),
+                    selected.priceSource(),
+                    ibkrClientService.isConnected()
             ));
         }
         return out;

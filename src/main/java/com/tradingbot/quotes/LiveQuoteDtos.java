@@ -10,6 +10,9 @@ public final class LiveQuoteDtos {
             Double changePercent,
             Long volume,
             long timestamp,
-            boolean stale
+            boolean stale,
+            /** IBKR_LAST or CANDLE_CLOSE. A candle close is not a live IBKR mark. */
+            String priceSource,
+            boolean ibkrConnected
     ) {}
 }

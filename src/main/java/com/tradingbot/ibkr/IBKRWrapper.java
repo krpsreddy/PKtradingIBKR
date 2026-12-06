@@ -45,7 +45,7 @@ public class IBKRWrapper extends DefaultEWrapper {
     @Override
     public void managedAccounts(String accountsList) {
         log.info("IBKR managedAccounts received");
-        clientService.onManagedAccounts();
+        clientService.onManagedAccounts(accountsList);
     }
 
     @Override

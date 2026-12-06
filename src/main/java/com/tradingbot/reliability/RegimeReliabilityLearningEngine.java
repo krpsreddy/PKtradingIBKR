@@ -9,6 +9,7 @@ import com.tradingbot.refinement.ContinuationCaptureEfficiency;
 import com.tradingbot.repository.ExecutionTelemetryRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -46,8 +47,14 @@ public class RegimeReliabilityLearningEngine {
     private volatile long cacheMs;
     private volatile long lastForcedRefreshMs;
 
+    @Value("${app.runtime-workers.enabled:true}")
+    private boolean runtimeWorkersEnabled = true;
+
     @EventListener(ApplicationReadyEvent.class)
     public void warmCacheOnStartup() {
+        if (!runtimeWorkersEnabled) {
+            return;
+        }
         scheduleRefresh("startup");
     }
 

@@ -23,6 +23,7 @@ public class PaperOrderPlacementService {
 
     private final IBKRClientService ibkrClientService;
     private final PaperExecutionProperties properties;
+    private final BrokerOrderGate brokerOrderGate;
 
     public PlacementResult placeMarketSell(PaperExecutionRecord record, int quantity) {
         return placeSell(record, quantity, null);
@@ -49,21 +50,15 @@ public class PaperOrderPlacementService {
     }
 
     public PlacementResult placeOneShareBuy(PaperExecutionRecord record) {
-        if (!ibkrClientService.isReadyForOrders()) {
-            return PlacementResult.failed("IBKR API not ready (awaiting nextValidId)");
+        PlacementResult result = submit(
+                record.getSymbol(),
+                marketBuyOrder(properties.getFixedQuantity()),
+                "entry");
+        if (result.success()) {
+            log.info("Paper research order placed symbol={} orderId={} qty={}",
+                    record.getSymbol(), result.orderId(), properties.getFixedQuantity());
         }
-        EClientSocket client = ibkrClientService.getApiClient();
-        if (client == null || !client.isConnected()) {
-            return PlacementResult.failed("IBKR client disconnected");
-        }
-        int orderId = ibkrClientService.allocateOrderId();
-        Contract contract = stockContract(record.getSymbol());
-        Order order = marketBuyOrder(properties.getFixedQuantity());
-        long t0 = System.currentTimeMillis();
-        client.placeOrder(orderId, contract, order);
-        log.info("Paper research order placed symbol={} orderId={} qty={}",
-                record.getSymbol(), orderId, properties.getFixedQuantity());
-        return PlacementResult.submitted(orderId, System.currentTimeMillis() - t0);
+        return result;
     }
 
     private Contract stockContract(String symbol) {
@@ -77,26 +72,50 @@ public class PaperOrderPlacementService {
     }
 
     private PlacementResult placeSell(PaperExecutionRecord record, int quantity, BigDecimal limitPrice) {
-        if (!ibkrClientService.isReadyForOrders()) {
-            return PlacementResult.failed("IBKR API not ready (awaiting nextValidId)");
-        }
-        EClientSocket client = ibkrClientService.getApiClient();
-        if (client == null || !client.isConnected()) {
-            return PlacementResult.failed("IBKR client disconnected");
-        }
         if (quantity <= 0) {
             return PlacementResult.failed("Invalid sell quantity");
         }
-        int orderId = ibkrClientService.allocateOrderId();
-        Contract contract = stockContract(record.getSymbol());
         Order order = limitPrice != null
                 ? limitSellOrder(quantity, limitPrice)
                 : marketSellOrder(quantity);
-        long t0 = System.currentTimeMillis();
-        client.placeOrder(orderId, contract, order);
-        log.info("Paper exit order placed symbol={} orderId={} qty={} type={}",
-                record.getSymbol(), orderId, quantity, limitPrice != null ? "LMT" : "MKT");
-        return PlacementResult.submitted(orderId, System.currentTimeMillis() - t0);
+        PlacementResult result = submit(record.getSymbol(), order, "exit");
+        if (result.success()) {
+            log.info("Paper exit order placed symbol={} orderId={} qty={} type={}",
+                    record.getSymbol(), result.orderId(), quantity, limitPrice != null ? "LMT" : "MKT");
+        }
+        return result;
+    }
+
+    /**
+     * Admission and the in-flight count share {@link BrokerOrderGate}'s boundary lock
+     * with kill activation. {@code placeOrder} runs only after that count is raised.
+     * Kill activation waits for this call to return, then cancels the tracked id.
+     * A fill IBKR has already accepted is not reversed by that cancel.
+     */
+    private PlacementResult submit(String symbol, Order order, String kind) {
+        BrokerOrderGate.Decision admitted = brokerOrderGate.beginBrokerSubmission();
+        if (!admitted.allowed()) {
+            return PlacementResult.failed(admitted.reason());
+        }
+        boolean sent = false;
+        Integer orderId = null;
+        try {
+            if (!ibkrClientService.isReadyForOrders()) {
+                return PlacementResult.failed("IBKR API not ready (awaiting nextValidId)");
+            }
+            EClientSocket client = ibkrClientService.getApiClient();
+            if (client == null || !client.isConnected()) {
+                return PlacementResult.failed("IBKR client disconnected");
+            }
+            orderId = ibkrClientService.allocateOrderId();
+            long t0 = System.currentTimeMillis();
+            client.placeOrder(orderId, stockContract(symbol), order);
+            sent = true;
+            log.debug("Broker {} order submitted symbol={} orderId={}", kind, symbol, orderId);
+            return PlacementResult.submitted(orderId, System.currentTimeMillis() - t0);
+        } finally {
+            brokerOrderGate.finishBrokerSubmission(sent ? orderId : null, sent);
+        }
     }
 
     private Order marketBuyOrder(int qty) {

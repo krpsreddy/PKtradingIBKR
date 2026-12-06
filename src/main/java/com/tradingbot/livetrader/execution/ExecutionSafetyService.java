@@ -5,8 +5,12 @@ import com.tradingbot.dataintegrity.ExecutionSafetyIntegrator;
 import com.tradingbot.ibkr.IBKRClientService;
 import com.tradingbot.livetrader.LiveTraderDtos;
 import com.tradingbot.livetrader.LiveTraderRuntimeState;
-import com.tradingbot.paper.PaperExecutionMode;
+import com.tradingbot.models.PaperExecutionRecord;
+import com.tradingbot.paper.ExecutionControlService;
+import com.tradingbot.paper.OrderLifecycleStatus;
 import com.tradingbot.paper.PaperExecutionResearchService;
+import com.tradingbot.paper.PaperExecutionStatus;
+import com.tradingbot.paper.PaperOrderPlacementService;
 import com.tradingbot.repository.PaperExecutionRecordRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -18,6 +22,8 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.List;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -36,6 +42,8 @@ public class ExecutionSafetyService {
     private final PaperExecutionRecordRepository paperRepository;
     private final ExecutionSafetyIntegrator dataIntegrityIntegrator;
     private final PaperExecutionProperties paperExecutionProperties;
+    private final ExecutionControlService executionControl;
+    private final PaperOrderPlacementService orderPlacementService;
 
     @Value("${live-trader.safety.max-daily-loss-r:3.0}")
     private double maxDailyLossR;
@@ -110,25 +118,81 @@ public class ExecutionSafetyService {
 
     public LiveTraderDtos.KillSwitchResultDto activateKillSwitch() {
         log.warn("KILL SWITCH activated — halting scanner and execution");
-        runtimeState.activateKillSwitch();
-        int flattened = 0;
+        Set<Integer> trackedOrderIds = executionControl.engageKillSwitch();
+        int cancelRequested = 0;
+        int cancelFailed = 0;
         try {
-            PaperExecutionResearchService paperResearch = paperResearchServiceProvider.getIfAvailable();
-            if (paperResearch != null) {
-                for (var record : paperResearch.activeRecords()) {
-                    paperResearch.markManualClose(record.getId(), null);
-                    flattened++;
+            for (Integer orderId : trackedOrderIds) {
+                if (orderId == null) {
+                    continue;
+                }
+                PaperOrderPlacementService.PlacementResult result = orderPlacementService.cancelOrder(orderId);
+                if (result.success()) {
+                    cancelRequested++;
+                } else {
+                    cancelFailed++;
+                }
+            }
+            for (PaperExecutionRecord record : workingOrders(List.of(
+                    PaperExecutionStatus.SUBMITTED,
+                    PaperExecutionStatus.PARTIALLY_FILLED))) {
+                Integer orderId = record.getIbkrOrderId();
+                if (orderId == null) {
+                    continue;
+                }
+                PaperOrderPlacementService.PlacementResult result = orderPlacementService.cancelOrder(orderId);
+                if (result.success()) {
+                    cancelRequested++;
+                } else {
+                    cancelFailed++;
+                }
+            }
+            for (PaperExecutionRecord record : workingOrders(List.of(
+                    PaperExecutionStatus.FILLED,
+                    PaperExecutionStatus.OPEN))) {
+                if (!exitCancelable(record)) {
+                    continue;
+                }
+                PaperOrderPlacementService.PlacementResult result =
+                        orderPlacementService.cancelOrder(record.getExitIbkrOrderId());
+                if (result.success()) {
+                    cancelRequested++;
+                } else {
+                    cancelFailed++;
                 }
             }
         } catch (Exception e) {
-            log.error("Kill switch flatten error: {}", e.getMessage());
+            log.error("Kill switch cancel error: {}", e.getMessage());
+            cancelFailed++;
         }
-        return new LiveTraderDtos.KillSwitchResultDto(true, flattened, "Emergency stop engaged");
+        String message = "Kill switch on. Cancel requested for " + cancelRequested
+                + " working orders this app submitted. Filled orders are not reversed. New orders are blocked.";
+        if (cancelFailed > 0) {
+            message += " " + cancelFailed + " cancel requests could not be sent.";
+        }
+        return new LiveTraderDtos.KillSwitchResultDto(true, cancelRequested, message);
     }
 
     public LiveTraderDtos.KillSwitchResultDto resetKillSwitch() {
-        runtimeState.resetKillSwitch();
-        return new LiveTraderDtos.KillSwitchResultDto(false, 0, "Kill switch cleared");
+        executionControl.releaseKillSwitch();
+        return new LiveTraderDtos.KillSwitchResultDto(
+                false, 0, "Kill switch cleared. Execution stays off until an explicit enable.");
+    }
+
+    private List<PaperExecutionRecord> workingOrders(List<PaperExecutionStatus> statuses) {
+        List<PaperExecutionRecord> records = paperRepository.findByStatusInOrderBySubmittedAtDesc(statuses);
+        return records == null ? List.of() : records;
+    }
+
+    private static boolean exitCancelable(PaperExecutionRecord record) {
+        if (record.getExitIbkrOrderId() == null) {
+            return false;
+        }
+        String status = record.getExitOrderStatus();
+        return status == null
+                || OrderLifecycleStatus.SUBMITTED.name().equals(status)
+                || OrderLifecycleStatus.PENDING.name().equals(status)
+                || OrderLifecycleStatus.PARTIAL_FILL.name().equals(status);
     }
 
     private void rollLossDay() {

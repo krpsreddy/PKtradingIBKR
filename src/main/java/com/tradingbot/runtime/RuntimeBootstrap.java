@@ -3,8 +3,8 @@ package com.tradingbot.runtime;
 import com.tradingbot.config.PaperExecutionProperties;
 import com.tradingbot.livetrader.LiveTraderDtos;
 import com.tradingbot.livetrader.LiveTraderRuntimeState;
+import com.tradingbot.paper.ExecutionControlService;
 import com.tradingbot.paper.PaperExecutionMode;
-import com.tradingbot.paper.PaperExecutionStateService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -21,8 +21,8 @@ public class RuntimeBootstrap {
     private final RuntimeProfileService runtimeProfile;
     private final RuntimeExecutionSafetyGuard safetyGuard;
     private final LiveTraderRuntimeState runtimeState;
-    private final PaperExecutionStateService paperExecutionState;
     private final PaperExecutionProperties paperExecutionProperties;
+    private final ExecutionControlService executionControl;
 
     @EventListener(ApplicationReadyEvent.class)
     void onReady() {
@@ -32,23 +32,15 @@ public class RuntimeBootstrap {
         logPaperExecutionReadiness();
     }
 
+    /**
+     * A fresh process never enables paper or auto execution from profile flags.
+     * Explicit activation is {@code PUT /api/live-trader/runtime/execution}.
+     */
     private void applyConfiguredExecution() {
-        if (runtimeProfile.isPaperRuntime() && runtimeProfile.allowsAutoPaper()) {
-            paperExecutionState.setMode(PaperExecutionMode.PAPER_RESEARCH);
-            runtimeState.apply(new LiveTraderDtos.SetRuntimeControlsRequest(
-                    false,
-                    null,
-                    true,
-                    PaperExecutionMode.PAPER_RESEARCH,
-                    null,
-                    null
-            ));
-            return;
-        }
-        paperExecutionState.setMode(PaperExecutionMode.OFF);
+        executionControl.disable();
         runtimeState.apply(new LiveTraderDtos.SetRuntimeControlsRequest(
                 false,
-                null,
+                false,
                 false,
                 PaperExecutionMode.OFF,
                 null,

@@ -101,7 +101,7 @@ public class SwingOutcomeValidationEngine {
         }
 
         double lastClose = candles.get(candles.size() - 1).getClose().doubleValue();
-        double currentReturn = shortSide ? pct(entry - lastClose, entry) : pct(lastClose - entry, entry);
+        double currentReturn = directionalReturn(row.getSide(), entry, lastClose);
 
         row.setCurrentReturnPct(bd(currentReturn));
         row.setMaxFavorableExcursionPct(bd(mfe));
@@ -153,6 +153,15 @@ public class SwingOutcomeValidationEngine {
             return SwingPredictionOutcomeStatus.FAILURE;
         }
         return SwingPredictionOutcomeStatus.OPEN;
+    }
+
+    /**
+     * Positive when price moved in the predicted direction.
+     * LONG uses close minus entry. SHORT uses entry minus close.
+     */
+    static double directionalReturn(String side, double entry, double lastClose) {
+        boolean shortSide = "SHORT".equals(side);
+        return shortSide ? pct(entry - lastClose, entry) : pct(lastClose - entry, entry);
     }
 
     static int pickWindow(int daysHeld, int expectedHold) {

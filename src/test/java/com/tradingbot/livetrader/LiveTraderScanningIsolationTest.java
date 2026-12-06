@@ -9,6 +9,7 @@ import com.tradingbot.ibkr.stream.DynamicLiveStreamOrchestrator;
 import com.tradingbot.livetrader.execution.ExecutionSafetyService;
 import com.tradingbot.livetrader.portfolio.PortfolioOrchestrationService;
 import com.tradingbot.livetrader.readiness.ExecutionReadinessService;
+import com.tradingbot.paper.ExecutionControlService;
 import com.tradingbot.paper.PaperExecutionMode;
 import com.tradingbot.paper.PaperExecutionStateService;
 import com.tradingbot.runtime.RuntimeExecutionSafetyGuard;
@@ -59,6 +60,8 @@ class LiveTraderScanningIsolationTest {
     private DynamicLiveStreamOrchestrator streamOrchestrator;
     @Mock
     private ExecutionReadinessService executionReadinessService;
+    @Mock
+    private ExecutionControlService executionControl;
 
     @InjectMocks
     private LiveTraderController controller;
@@ -80,8 +83,6 @@ class LiveTraderScanningIsolationTest {
     @Test
     void scanningOnAndOffLeavesExecutionTelegramAndAutoUntouched() {
         LiveTraderRuntimeState state = new LiveTraderRuntimeState(hydration, bearishAssist, guard);
-        when(guard.coerceAutoExecutionEnabled(false)).thenReturn(false);
-        when(guard.coercePaperExecutionMode(PaperExecutionMode.OFF)).thenReturn(PaperExecutionMode.OFF);
         state.apply(new LiveTraderDtos.SetRuntimeControlsRequest(
                 null, false, false, PaperExecutionMode.OFF, null, null));
 
@@ -145,8 +146,6 @@ class LiveTraderScanningIsolationTest {
         LiveTraderRuntimeState state = new LiveTraderRuntimeState(hydration, bearishAssist, guard);
         when(hydration.controlsSnapshot()).thenReturn(new HydrationControlsDto(false, 0));
         when(bearishAssist.getMode()).thenReturn(BearishAssistMode.LONG_ONLY);
-        when(guard.coerceAutoExecutionEnabled(false)).thenReturn(false);
-        when(guard.coercePaperExecutionMode(PaperExecutionMode.OFF)).thenReturn(PaperExecutionMode.OFF);
         state.apply(new LiveTraderDtos.SetRuntimeControlsRequest(
                 false, true, false, PaperExecutionMode.OFF, null, null));
         state.activateKillSwitch();
@@ -198,10 +197,9 @@ class LiveTraderScanningIsolationTest {
         controller.setBearishAssistMode("LONG_PLUS_PUT_ASSIST");
         controller.setBearishAssistMode("LONG_ONLY");
 
-        verify(runtimeState).apply(new LiveTraderDtos.SetRuntimeControlsRequest(
-                null, null, null, null, BearishAssistMode.LONG_PLUS_PUT_ASSIST, null));
-        verify(runtimeState).apply(new LiveTraderDtos.SetRuntimeControlsRequest(
-                null, null, null, null, BearishAssistMode.LONG_ONLY, null));
+        verify(runtimeState).setBearishAssistMode(BearishAssistMode.LONG_PLUS_PUT_ASSIST);
+        verify(runtimeState).setBearishAssistMode(BearishAssistMode.LONG_ONLY);
+        verify(runtimeState, never()).apply(any());
         verify(runtimeState, never()).setScanningEnabled(true);
     }
 
@@ -212,7 +210,96 @@ class LiveTraderScanningIsolationTest {
                 () -> controller.setBearishAssistMode(" "));
         assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
         verify(runtimeState, never()).apply(any());
+        verify(runtimeState, never()).setBearishAssistMode(any());
         verify(runtimeState, never()).setScanningEnabled(true);
+    }
+
+    @Test
+    void aggregateRuntimeUpdateCannotTurnPutAssistOn() {
+        LiveTraderRuntimeState state = new LiveTraderRuntimeState(hydration, bearishAssist, guard);
+        when(hydration.controlsSnapshot()).thenReturn(new HydrationControlsDto(false, 0));
+        when(bearishAssist.getMode()).thenReturn(BearishAssistMode.LONG_ONLY);
+
+        state.apply(new LiveTraderDtos.SetRuntimeControlsRequest(
+                null, null, null, null, BearishAssistMode.LONG_PLUS_PUT_ASSIST, null));
+
+        verify(bearishAssist, never()).setMode(any());
+        assertEquals(BearishAssistMode.LONG_ONLY, state.snapshot().bearishAssistMode());
+    }
+
+    @Test
+    void aggregateRuntimeUpdateCanTurnPutAssistOff() {
+        LiveTraderRuntimeState state = new LiveTraderRuntimeState(hydration, bearishAssist, guard);
+
+        state.apply(new LiveTraderDtos.SetRuntimeControlsRequest(
+                null, null, null, null, BearishAssistMode.LONG_ONLY, null));
+
+        verify(bearishAssist).setMode(BearishAssistMode.LONG_ONLY);
+    }
+
+    @Test
+    void dedicatedPutAssistEndpointIsTheEnablePath() {
+        LiveTraderRuntimeState state = new LiveTraderRuntimeState(hydration, bearishAssist, guard);
+        when(bearishAssist.setMode(BearishAssistMode.LONG_PLUS_PUT_ASSIST))
+                .thenReturn(BearishAssistMode.LONG_PLUS_PUT_ASSIST);
+
+        state.setBearishAssistMode(BearishAssistMode.LONG_PLUS_PUT_ASSIST);
+
+        verify(bearishAssist).setMode(BearishAssistMode.LONG_PLUS_PUT_ASSIST);
+    }
+
+    @Test
+    void aggregateRuntimeUpdateCannotEnableExecution() {
+        LiveTraderRuntimeState state = new LiveTraderRuntimeState(hydration, bearishAssist, guard);
+
+        state.apply(new LiveTraderDtos.SetRuntimeControlsRequest(
+                null, null, true, PaperExecutionMode.PAPER_RESEARCH, null, null));
+
+        assertFalse(state.isAutoExecutionEnabled());
+        assertEquals(PaperExecutionMode.OFF, state.getExecutionMode());
+    }
+
+    @Test
+    void aggregateRuntimeUpdateCanTurnExecutionOff() {
+        LiveTraderRuntimeState state = new LiveTraderRuntimeState(hydration, bearishAssist, guard);
+
+        state.apply(new LiveTraderDtos.SetRuntimeControlsRequest(
+                null, null, false, PaperExecutionMode.OFF, null, null));
+
+        assertFalse(state.isAutoExecutionEnabled());
+        assertEquals(PaperExecutionMode.OFF, state.getExecutionMode());
+    }
+
+    @Test
+    void controllerAggregateDoesNotForwardPaperResearch() {
+        controller.setRuntime(new LiveTraderDtos.SetRuntimeControlsRequest(
+                null, null, true, PaperExecutionMode.PAPER_RESEARCH, null, null));
+
+        verify(executionControl, never()).enablePaperResearch();
+        verify(runtimeState).apply(any());
+    }
+
+    @Test
+    void dedicatedExecutionEndpointEnablesPaperResearch() {
+        when(runtimeState.snapshot()).thenReturn(new LiveTraderDtos.RuntimeControlsDto(
+                false, false, true, PaperExecutionMode.PAPER_RESEARCH,
+                BearishAssistMode.LONG_ONLY, false, 0, false));
+        when(executionControl.sharedMode()).thenReturn(PaperExecutionMode.PAPER_RESEARCH);
+
+        controller.setExecution(new LiveTraderDtos.SetExecutionRequest(true));
+
+        verify(executionControl).enablePaperResearch();
+        verify(runtimeState, never()).apply(any());
+    }
+
+    @Test
+    void missingExecutionEnabledIsRejected() {
+        ResponseStatusException ex = assertThrows(
+                ResponseStatusException.class,
+                () -> controller.setExecution(new LiveTraderDtos.SetExecutionRequest(null)));
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
+        verify(executionControl, never()).enablePaperResearch();
+        verify(executionControl, never()).disable();
     }
 
     @Test

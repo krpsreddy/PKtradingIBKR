@@ -57,24 +57,48 @@ public class LiveTraderRuntimeState {
             scanningEnabled.set(false);
         }
         if (req.telegramEnabled() != null) telegramEnabled.set(req.telegramEnabled());
-        if (req.autoExecutionEnabled() != null) {
-            autoExecutionEnabled.set(runtimeSafetyGuard.coerceAutoExecutionEnabled(req.autoExecutionEnabled()));
+        // Aggregate updates may turn execution off. They cannot turn it on.
+        if (Boolean.FALSE.equals(req.autoExecutionEnabled())) {
+            autoExecutionEnabled.set(false);
         }
-        if (req.executionMode() != null) {
-            executionMode.set(runtimeSafetyGuard.coercePaperExecutionMode(req.executionMode()));
+        if (req.executionMode() == PaperExecutionMode.OFF) {
+            executionMode.set(PaperExecutionMode.OFF);
+            autoExecutionEnabled.set(false);
         }
         if (req.backgroundHydrationEnabled() != null) {
             hydrationOrchestrator.setEnabled(req.backgroundHydrationEnabled());
         }
-        if (req.bearishAssistMode() != null) {
-            bearishAssistService.setMode(req.bearishAssistMode());
+        // The aggregate update may turn PUT assist off. Only the dedicated
+        // bearish-assist endpoint may turn it on.
+        if (req.bearishAssistMode() == com.tradingbot.bearishassist.BearishAssistMode.LONG_ONLY) {
+            bearishAssistService.setMode(com.tradingbot.bearishassist.BearishAssistMode.LONG_ONLY);
         }
+    }
+
+    /**
+     * Changes only the PUT assist mode. A null or full-short value stays LONG_ONLY.
+     */
+    public void setBearishAssistMode(com.tradingbot.bearishassist.BearishAssistMode mode) {
+        bearishAssistService.setMode(mode);
     }
 
     /**
      * Changes only the scanning flag. Does not change execution mode, auto-execution,
      * Telegram, the kill switch, paper mode, or broker connectivity.
      */
+    /**
+     * Explicit paper-execution change. {@code PAPER_RESEARCH} also enables auto execution.
+     * {@code OFF} clears both. Live runtime and an active kill switch cannot enable it.
+     */
+    public void applyExplicitExecution(PaperExecutionMode requested) {
+        PaperExecutionMode mode = runtimeSafetyGuard.explicitExecutionMode(requested);
+        if (mode != PaperExecutionMode.OFF && killSwitchActive.get()) {
+            throw new IllegalStateException("Kill switch is active; execution stays off");
+        }
+        executionMode.set(mode);
+        autoExecutionEnabled.set(mode == PaperExecutionMode.PAPER_RESEARCH);
+    }
+
     public void setScanningEnabled(boolean enabled) {
         if (enabled && killSwitchActive.get()) {
             throw new IllegalStateException("Kill switch is active; scanning stays off");

@@ -8,6 +8,7 @@ import com.tradingbot.swing.dto.DailyHydrationDtos;
 import com.tradingbot.swing.loader.DailyHistoryHydrationService;
 import com.tradingbot.swing.daily.DailyHydrationStatus;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
@@ -106,9 +107,12 @@ public class DailyBulkHydrationManager {
         return new DailyHydrationDtos.DailyBulkCancelResultDto(true, "Cancel requested — stops after current symbol");
     }
 
+    @Value("${app.runtime-workers.enabled:true}")
+    private boolean runtimeWorkersEnabled = true;
+
     @EventListener(ApplicationReadyEvent.class)
     public void recoverIncompleteJobs() {
-        if (!properties.isEnabled()) {
+        if (!runtimeWorkersEnabled || !properties.isEnabled()) {
             return;
         }
         List<DailyHydrationJob> active = jobRepository.findActiveJobs();

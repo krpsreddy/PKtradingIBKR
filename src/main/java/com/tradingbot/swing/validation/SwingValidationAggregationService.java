@@ -66,25 +66,38 @@ public class SwingValidationAggregationService {
     private SwingValidationDtos.SwingValidationSummaryDto buildSummary(
             List<SwingPredictionRegistry> rows, int lookbackDays
     ) {
-        long open = rows.stream()
-                .filter(r -> r.getOutcomeStatus() == SwingPredictionOutcomeStatus.OPEN)
-                .count();
-        List<SwingPredictionRegistry> done = rows.stream()
-                .filter(r -> r.getOutcomeStatus() != SwingPredictionOutcomeStatus.OPEN)
+        return summarize(rows, lookbackDays);
+    }
+
+    /**
+     * Win rate uses only SUCCESS, PARTIAL_SUCCESS, and FAILURE.
+     * SUCCESS is the only win. PARTIAL_SUCCESS is a resolved non-win.
+     * OPEN, a missing status, EXPIRED, and INVALIDATED are not in the denominator.
+     * The 90-day banner passes {@code lookbackDays} 90 from {@link #dashboard(int)}.
+     */
+    static SwingValidationDtos.SwingValidationSummaryDto summarize(
+            List<SwingPredictionRegistry> rows, int lookbackDays
+    ) {
+        List<SwingPredictionRegistry> safe = rows == null ? List.of() : rows;
+        long unresolved = safe.stream().filter(r -> isUnresolved(r.getOutcomeStatus())).count();
+        long excluded = safe.stream().filter(r -> isExcluded(r.getOutcomeStatus())).count();
+        List<SwingPredictionRegistry> scored = safe.stream()
+                .filter(r -> isScored(r.getOutcomeStatus()))
                 .toList();
-        long success = done.stream()
+        long success = scored.stream()
                 .filter(r -> r.getOutcomeStatus() == SwingPredictionOutcomeStatus.SUCCESS)
                 .count();
-        long targetHits = done.stream().filter(r -> Boolean.TRUE.equals(r.getTargetHit())).count();
-        long stopHits = done.stream().filter(r -> Boolean.TRUE.equals(r.getStopHit())).count();
-        double avgReturn = done.stream()
+        long targetHits = scored.stream().filter(r -> Boolean.TRUE.equals(r.getTargetHit())).count();
+        long stopHits = scored.stream().filter(r -> Boolean.TRUE.equals(r.getStopHit())).count();
+        double avgReturn = scored.stream()
                 .filter(r -> r.getCurrentReturnPct() != null)
                 .mapToDouble(r -> r.getCurrentReturnPct().doubleValue())
                 .average()
                 .orElse(0);
-        double winRate = done.isEmpty() ? 0 : (success * 100.0 / done.size());
-        double targetHitRate = done.isEmpty() ? 0 : (targetHits * 100.0 / done.size());
-        double stopHitRate = done.isEmpty() ? 0 : (stopHits * 100.0 / done.size());
+        boolean defined = !scored.isEmpty();
+        double winRate = defined ? (success * 100.0 / scored.size()) : 0;
+        double targetHitRate = defined ? (targetHits * 100.0 / scored.size()) : 0;
+        double stopHitRate = defined ? (stopHits * 100.0 / scored.size()) : 0;
 
         return new SwingValidationDtos.SwingValidationSummaryDto(
                 lookbackDays,
@@ -92,10 +105,29 @@ public class SwingValidationAggregationService {
                 round1(avgReturn),
                 round1(targetHitRate),
                 round1(stopHitRate),
-                open,
-                done.size(),
-                rows.size()
+                unresolved,
+                scored.size(),
+                safe.size(),
+                scored.size(),
+                unresolved,
+                excluded,
+                defined
         );
+    }
+
+    static boolean isScored(SwingPredictionOutcomeStatus status) {
+        return status == SwingPredictionOutcomeStatus.SUCCESS
+                || status == SwingPredictionOutcomeStatus.PARTIAL_SUCCESS
+                || status == SwingPredictionOutcomeStatus.FAILURE;
+    }
+
+    static boolean isUnresolved(SwingPredictionOutcomeStatus status) {
+        return status == null || status == SwingPredictionOutcomeStatus.OPEN;
+    }
+
+    static boolean isExcluded(SwingPredictionOutcomeStatus status) {
+        return status == SwingPredictionOutcomeStatus.EXPIRED
+                || status == SwingPredictionOutcomeStatus.INVALIDATED;
     }
 
     private List<SwingValidationDtos.SwingBucketStatsDto> bucket(
@@ -103,7 +135,7 @@ public class SwingValidationAggregationService {
             java.util.function.Function<SwingPredictionRegistry, String> keyFn
     ) {
         return rows.stream()
-                .filter(r -> r.getOutcomeStatus() != SwingPredictionOutcomeStatus.OPEN)
+                .filter(r -> isScored(r.getOutcomeStatus()))
                 .collect(java.util.stream.Collectors.groupingBy(
                         r -> keyFn.apply(r) != null ? keyFn.apply(r) : "—",
                         java.util.stream.Collectors.toList()))

@@ -73,13 +73,18 @@ public class RuntimeProfileService {
         };
     }
 
-    private static RuntimeExecutionMode parseExecutionMode(String raw) {
-        if (raw == null) {
-            return RuntimeExecutionMode.AUTO_PAPER;
+    /**
+     * Only the exact token {@code AUTO_PAPER} selects auto paper.
+     * Missing, blank, and unrecognized values stay manual and cannot arm startup.
+     */
+    static RuntimeExecutionMode parseExecutionMode(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return RuntimeExecutionMode.MANUAL_ASSIST;
         }
         return switch (raw.trim().toUpperCase()) {
+            case "AUTO_PAPER" -> RuntimeExecutionMode.AUTO_PAPER;
             case "MANUAL_ASSIST" -> RuntimeExecutionMode.MANUAL_ASSIST;
-            default -> RuntimeExecutionMode.AUTO_PAPER;
+            default -> RuntimeExecutionMode.MANUAL_ASSIST;
         };
     }
 

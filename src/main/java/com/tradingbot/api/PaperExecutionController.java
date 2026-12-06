@@ -6,8 +6,11 @@ import com.tradingbot.config.IBKRProperties;
 import com.tradingbot.ibkr.IBKRClientService;
 import com.tradingbot.models.PaperExecutionRecord;
 import com.tradingbot.paper.*;
+import com.tradingbot.runtime.RuntimeProfileService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 
@@ -24,10 +27,12 @@ public class PaperExecutionController {
     private final IBKRProperties ibkrProperties;
     private final IBKRClientService ibkrClientService;
     private final PaperExecutionPolicyService policyService;
+    private final RuntimeProfileService runtimeProfileService;
+    private final ExecutionControlService executionControl;
 
     @GetMapping("/status")
     public PaperExecutionDtos.ExecutionStatusDto status() {
-        PaperExecutionMode mode = stateService.getMode();
+        PaperExecutionMode mode = executionControl.sharedMode();
         IbkrGatewaySafetyService.SafetyValidation safety = safetyService.validate(mode);
         IbkrGatewayMode gateway = safetyService.resolveGatewayMode();
         return PaperExecutionDtos.ExecutionStatusDto.builder()
@@ -47,15 +52,45 @@ public class PaperExecutionController {
                 .executionPolicyLabel(policyService.executionModeLabel())
                 .simulatedFillsOnly(policyService.isSimulatedModeActive())
                 .autoExecutionBlocked(policyService.isSimulatedModeActive())
+                .brokerProfile(ExecutionContract.brokerProfile(runtimeProfileService.isLiveRuntime()))
+                .paperSafetyEligible(ExecutionContract.paperSafetyEligible(
+                        runtimeProfileService.isPaperRuntime(),
+                        runtimeProfileService.allowsAutoPaper(),
+                        safety.allowed()))
+                .executionBlockReason(ExecutionContract.executionBlockReason(
+                        mode,
+                        safety.allowed(),
+                        safety.reason(),
+                        policyService.isSimulatedModeActive(),
+                        ibkrClientService.isConnected()))
+                .liveIbkrMarksAvailable(ExecutionContract.liveIbkrMarksAvailable(
+                        ibkrClientService.isConnected(),
+                        ibkrClientService.isConnectedAndStreaming()))
+                .liveIbkrMarksStatementSupported(ExecutionContract.liveIbkrMarksStatementSupported(
+                        policyService.isSimulatedModeActive(),
+                        ibkrClientService.isConnected(),
+                        ibkrClientService.isConnectedAndStreaming()))
                 .build();
     }
 
     @PutMapping("/mode")
     public PaperExecutionDtos.ExecutionStatusDto setMode(@RequestBody PaperExecutionDtos.SetModeRequest request) {
         if (request == null || request.mode() == null) {
-            throw new IllegalArgumentException("mode required");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "mode required");
         }
-        stateService.setMode(request.mode());
+        try {
+            if (request.mode() == PaperExecutionMode.PAPER_RESEARCH) {
+                executionControl.enablePaperResearch();
+            } else if (request.mode() == PaperExecutionMode.OFF) {
+                executionControl.disable();
+            } else {
+                throw new IllegalArgumentException(request.mode() + " not enabled");
+            }
+        } catch (IllegalStateException ex) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, ex.getMessage(), ex);
+        } catch (IllegalArgumentException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage(), ex);
+        }
         return status();
     }
 

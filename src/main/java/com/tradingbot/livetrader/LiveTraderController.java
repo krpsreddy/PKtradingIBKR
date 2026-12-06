@@ -5,8 +5,8 @@ import com.tradingbot.livetrader.execution.ExecutionSafetyService;
 import com.tradingbot.ibkr.stream.DynamicLiveStreamOrchestrator;
 import com.tradingbot.livetrader.portfolio.PortfolioOrchestrationService;
 import com.tradingbot.livetrader.readiness.ExecutionReadinessService;
+import com.tradingbot.paper.ExecutionControlService;
 import com.tradingbot.paper.PaperExecutionMode;
-import com.tradingbot.paper.PaperExecutionStateService;
 import com.tradingbot.runtime.RuntimeExecutionSafetyGuard;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -21,7 +21,6 @@ public class LiveTraderController {
 
     private final LiveTraderSnapshotService snapshotService;
     private final LiveTraderRuntimeState runtimeState;
-    private final PaperExecutionStateService paperExecutionStateService;
     private final LiveTraderOperationalService operationalService;
     private final ExecutionSafetyService safetyService;
     private final PortfolioOrchestrationService portfolioOrchestrationService;
@@ -29,6 +28,7 @@ public class LiveTraderController {
     private final DynamicLiveStreamOrchestrator streamOrchestrator;
     private final RuntimeExecutionSafetyGuard runtimeSafetyGuard;
     private final ExecutionReadinessService executionReadinessService;
+    private final ExecutionControlService executionControl;
 
     @GetMapping("/stream-state")
     public LiveTraderDtos.StreamStateDto streamState() {
@@ -55,7 +55,7 @@ public class LiveTraderController {
 
     @GetMapping("/runtime")
     public LiveTraderDtos.RuntimeControlsDto runtime() {
-        return runtimeState.snapshot();
+        return withSharedExecution(runtimeState.snapshot());
     }
 
     @PutMapping("/runtime")
@@ -65,16 +65,13 @@ public class LiveTraderController {
                     request.executionMode(),
                     request.autoExecutionEnabled()
             );
-            if (request.executionMode() != null) {
-                PaperExecutionMode mode = runtimeSafetyGuard.coercePaperExecutionMode(request.executionMode());
-                if (mode.isLiveFamily() || mode == PaperExecutionMode.PAPER_SELECTIVE) {
-                    throw new IllegalArgumentException(mode + " not enabled");
-                }
-                paperExecutionStateService.setMode(mode);
+            if (request.executionMode() == PaperExecutionMode.OFF
+                    || Boolean.FALSE.equals(request.autoExecutionEnabled())) {
+                executionControl.disable();
             }
         }
         runtimeState.apply(request);
-        return runtimeState.snapshot();
+        return withSharedExecution(runtimeState.snapshot());
     }
 
     /**
@@ -92,7 +89,32 @@ public class LiveTraderController {
         } catch (IllegalStateException ex) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, ex.getMessage(), ex);
         }
-        return runtimeState.snapshot();
+        return withSharedExecution(runtimeState.snapshot());
+    }
+
+    /**
+     * Explicit execution switch. Does not change scanning, Telegram, hydration, or PUT assist.
+     * {@code enabled: true} selects paper research and auto execution together.
+     */
+    @PutMapping("/runtime/execution")
+    public LiveTraderDtos.RuntimeControlsDto setExecution(
+            @RequestBody LiveTraderDtos.SetExecutionRequest request
+    ) {
+        if (request == null || request.enabled() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "enabled required");
+        }
+        try {
+            if (Boolean.TRUE.equals(request.enabled())) {
+                executionControl.enablePaperResearch();
+            } else {
+                executionControl.disable();
+            }
+        } catch (IllegalStateException ex) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, ex.getMessage(), ex);
+        } catch (IllegalArgumentException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage(), ex);
+        }
+        return withSharedExecution(runtimeState.snapshot());
     }
 
     /** PUT assist advisory. The mode must be named. Omitting it does not enable assist. */
@@ -103,11 +125,30 @@ public class LiveTraderController {
         if (mode == null || mode.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "mode required");
         }
-        runtimeState.apply(new LiveTraderDtos.SetRuntimeControlsRequest(
-                null, null, null, null,
-                com.tradingbot.bearishassist.BearishAssistService.parseMode(mode),
-                null));
-        return runtimeState.snapshot();
+        runtimeState.setBearishAssistMode(
+                com.tradingbot.bearishassist.BearishAssistService.parseMode(mode));
+        return withSharedExecution(runtimeState.snapshot());
+    }
+
+    private LiveTraderDtos.RuntimeControlsDto withSharedExecution(LiveTraderDtos.RuntimeControlsDto raw) {
+        if (raw == null) {
+            return null;
+        }
+        PaperExecutionMode mode = executionControl.sharedMode();
+        if (mode == null) {
+            mode = PaperExecutionMode.OFF;
+        }
+        boolean auto = mode == PaperExecutionMode.PAPER_RESEARCH && raw.autoExecutionEnabled() && !raw.killSwitchActive();
+        return new LiveTraderDtos.RuntimeControlsDto(
+                raw.scanningEnabled(),
+                raw.telegramEnabled(),
+                auto,
+                mode,
+                raw.bearishAssistMode(),
+                raw.backgroundHydrationEnabled(),
+                raw.backgroundHydrationPending(),
+                raw.killSwitchActive()
+        );
     }
 
     @GetMapping("/ops")

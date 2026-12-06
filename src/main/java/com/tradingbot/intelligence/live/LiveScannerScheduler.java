@@ -2,6 +2,7 @@ package com.tradingbot.intelligence.live;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -15,8 +16,14 @@ public class LiveScannerScheduler {
 
     private final LiveScannerService liveScannerService;
 
+    @Value("${app.runtime-workers.enabled:true}")
+    private boolean runtimeWorkersEnabled = true;
+
     @EventListener(ApplicationReadyEvent.class)
     public void warmOnStartup() {
+        if (!runtimeWorkersEnabled) {
+            return;
+        }
         liveScannerService.refresh();
     }
 

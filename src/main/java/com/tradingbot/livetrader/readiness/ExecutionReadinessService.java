@@ -61,7 +61,6 @@ public class ExecutionReadinessService {
         boolean researchOn = paperExecutionState.isResearchInfrastructureEnabled();
         boolean allowsAutoPaper = runtimeProfileService.allowsAutoPaper();
         boolean paperEnabled = researchOn
-                && allowsAutoPaper
                 && mode == PaperExecutionMode.PAPER_RESEARCH;
         boolean liveEnabled = runtimeProfileService.isLiveExecutionEnabled()
                 && mode != null

@@ -3,7 +3,9 @@ package com.tradingbot.paper;
 import com.tradingbot.api.dto.PaperExecutionDtos;
 import com.tradingbot.ibkr.IBKRClientService;
 import com.tradingbot.models.PaperExecutionRecord;
+import com.tradingbot.quotes.LiveQuoteDtos;
 import com.tradingbot.quotes.LiveQuoteService;
+import com.tradingbot.quotes.QuotePriceSelection;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -42,7 +44,8 @@ public class ActivePositionViewService {
                 Instant.now().atZone(ZoneId.of("America/New_York")).toLocalDate())
                 : 0;
 
-        BigDecimal current = resolveCurrentPrice(record.getSymbol());
+        Mark mark = resolveMark(record.getSymbol());
+        BigDecimal current = mark.price();
         BigDecimal unrealizedPnL = null;
         BigDecimal unrealizedPnLPercent = null;
         int qty = record.getQuantity() > 0 ? record.getQuantity() : 1;
@@ -110,6 +113,9 @@ public class ActivePositionViewService {
                 .exitLimitPrice(record.getExitLimitPrice())
                 .exitOrderLifecycle(exitOrderLifecycle)
                 .exitSubmittedAt(record.getExitSubmittedAt())
+                .markSource(mark.source())
+                .markAsOfEpochMs(mark.asOfEpochMs())
+                .markFreshness(mark.freshness())
                 .build();
     }
 
@@ -117,19 +123,56 @@ public class ActivePositionViewService {
         return records.stream().map(this::enrich).toList();
     }
 
-    private BigDecimal resolveCurrentPrice(String symbol) {
+    private Mark resolveMark(String symbol) {
         if (symbol == null) {
-            return null;
+            return Mark.unavailable();
         }
-        Double tick = ibkrClientService.getLastPrice(symbol);
-        if (tick != null && tick > 0) {
-            return BigDecimal.valueOf(tick).setScale(2, RoundingMode.HALF_UP);
+        Double last = ibkrClientService.getLastPrice(symbol);
+        if (last != null && last > 0) {
+            QuotePriceSelection.Selection selected = QuotePriceSelection.select(
+                    last,
+                    ibkrClientService.getLastTickEpochMs(symbol),
+                    null,
+                    ibkrClientService.isConnectedAndStreaming(),
+                    System.currentTimeMillis());
+            return Mark.fromSelection(selected);
         }
-        var quotes = liveQuoteService.getQuotes(List.of(symbol));
-        var dto = quotes.get(symbol.toUpperCase());
-        if (dto != null && dto.price() > 0) {
-            return BigDecimal.valueOf(dto.price()).setScale(2, RoundingMode.HALF_UP);
+        LiveQuoteDtos.QuoteDto dto = liveQuoteService.getQuotes(List.of(symbol)).get(symbol.toUpperCase());
+        if (dto == null || dto.price() <= 0) {
+            return Mark.unavailable();
         }
-        return null;
+        Long asOf = dto.timestamp() > 0 ? dto.timestamp() * 1000L : null;
+        String freshness = QuotePriceSelection.IBKR_LAST.equals(dto.priceSource())
+                ? (dto.stale() ? "STALE" : "LIVE")
+                : "CANDLE_CLOSE";
+        String source = dto.priceSource() != null ? dto.priceSource() : "UNAVAILABLE";
+        return new Mark(
+                BigDecimal.valueOf(dto.price()).setScale(2, RoundingMode.HALF_UP),
+                source,
+                asOf,
+                freshness);
+    }
+
+    private record Mark(BigDecimal price, String source, Long asOfEpochMs, String freshness) {
+        static Mark unavailable() {
+            return new Mark(null, "UNAVAILABLE", null, "UNAVAILABLE");
+        }
+
+        static Mark fromSelection(QuotePriceSelection.Selection selected) {
+            if (selected == null) {
+                return unavailable();
+            }
+            String freshness = QuotePriceSelection.IBKR_LAST.equals(selected.priceSource())
+                    ? (selected.stale() ? "STALE" : "LIVE")
+                    : "CANDLE_CLOSE";
+            Long asOf = selected.tickEpochMs() != null && selected.tickEpochMs() > 0
+                    ? selected.tickEpochMs()
+                    : null;
+            return new Mark(
+                    BigDecimal.valueOf(selected.price()).setScale(2, RoundingMode.HALF_UP),
+                    selected.priceSource(),
+                    asOf,
+                    freshness);
+        }
     }
 }

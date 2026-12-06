@@ -19,6 +19,7 @@ import com.tradingbot.scanner.audit.ScannerAuditDtos;
 import com.tradingbot.scanner.audit.ScannerMissedOpportunityAuditService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -57,8 +58,14 @@ public class MobileDashboardPublisher {
     private final AtomicReference<MobileDashboardDtos.MobileDashboardDto> cache =
             new AtomicReference<>(empty());
 
+    @Value("${app.runtime-workers.enabled:true}")
+    private boolean runtimeWorkersEnabled = true;
+
     @EventListener(ApplicationReadyEvent.class)
     public void warmOnStartup() {
+        if (!runtimeWorkersEnabled) {
+            return;
+        }
         publishInternal();
     }
 

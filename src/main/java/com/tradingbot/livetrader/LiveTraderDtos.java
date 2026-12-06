@@ -335,6 +335,9 @@ public final class LiveTraderDtos {
     /** Isolated scanner switch. */
     public record SetScanningRequest(Boolean enabled) {}
 
+    /** Isolated paper-execution switch. */
+    public record SetExecutionRequest(Boolean enabled) {}
+
     /** Phase 210 — mobile PUT assist row (snapshot payload). */
     public record BearishOpportunityMobileDto(
             String symbol,

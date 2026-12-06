@@ -11,6 +11,7 @@ import com.tradingbot.bearish.BearishOperationalService;
 import com.tradingbot.executionintelligence.ExecutionIntelligenceCoordinator;
 import com.tradingbot.livetrader.portfolio.PortfolioOrchestrationService;
 import com.tradingbot.models.PaperExecutionRecord;
+import com.tradingbot.paper.BrokerOrderGate;
 import com.tradingbot.paper.ManualExitCooldownService;
 import com.tradingbot.paper.PaperExecutionMode;
 import com.tradingbot.paper.PaperExecutionPolicyService;
@@ -47,11 +48,12 @@ public class LiveTraderAutoExecutionHook {
     private final PaperExecutionProperties paperExecutionProperties;
     private final PaperExecutionPolicyService policyService;
     private final ManualExitCooldownService manualExitCooldownService;
+    private final BrokerOrderGate brokerOrderGate;
 
     private final Map<String, Instant> lastProbeBySymbol = new ConcurrentHashMap<>();
 
     public void maybeExecute(LiveTraderDtos.Tier1SnapshotDto tier1) {
-        if (!runtimeProfileService.allowsAutoPaper()) return;
+        if (runtimeProfileService.isLiveRuntime()) return;
         if (!runtimeState.isAutoExecutionEnabled()) return;
         if (policyService.isSimulatedModeActive()) {
             log.debug("Auto paper blocked: simulation mode (IBKR paper required)");
@@ -96,6 +98,9 @@ public class LiveTraderAutoExecutionHook {
         Instant last = lastProbeBySymbol.get(opp.symbol());
         if (last != null && Instant.now().isBefore(last.plusSeconds(1800))) return;
 
+        if (!brokerOrderGate.executionOpen().allowed()) {
+            return;
+        }
         safetyService.recordProbeAttempt();
         int qualityScore = qualityToScore(opp.executionQuality());
         PaperExecutionRecord record = researchService.submitProbe(new PaperProbeRequest(

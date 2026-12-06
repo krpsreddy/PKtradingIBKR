@@ -15,7 +15,15 @@ public final class SwingValidationDtos {
             double stopHitRate,
             long openTrades,
             long completedTrades,
-            long signalsEvaluated
+            long signalsEvaluated,
+            /** SUCCESS, PARTIAL_SUCCESS, and FAILURE. This is the win-rate denominator. */
+            long accuracyDenominator,
+            /** OPEN and missing status. Not counted as wins or losses. */
+            long unresolvedSignals,
+            /** EXPIRED and INVALIDATED. Not counted as wins or losses. */
+            long excludedSignals,
+            /** False when the denominator is empty. {@code overallWinRate} is then 0 for compatibility. */
+            boolean accuracyDefined
     ) {
     }
 

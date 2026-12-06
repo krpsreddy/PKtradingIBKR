@@ -76,6 +76,8 @@ public class IBKRClientService {
     private static final int MAX_CLIENT_ID_OFFSET = 32;
 
     private final AtomicReference<BrokerProfile> activeProfile = new AtomicReference<>();
+    /** Account codes from the latest managedAccounts callback. Cleared on disconnect. */
+    private final AtomicReference<String> managedAccounts = new AtomicReference<>();
     private final AtomicBoolean autoReconnectEnabled = new AtomicBoolean(true);
     private final AtomicBoolean managerControlled = new AtomicBoolean(true);
     private volatile BrokerConnectionLifecycleListener lifecycleListener;
@@ -193,6 +195,7 @@ public class IBKRClientService {
         if (connected.get() && client != null && client.isConnected()) {
             return;
         }
+        managedAccounts.set(null);
         teardownReader();
         wrapper = new IBKRWrapper(this, historicalDataService);
         client = new EClientSocket(wrapper, signal);
@@ -262,6 +265,7 @@ public class IBKRClientService {
         connected.set(false);
         ready.set(false);
         liveSubscribed.set(false);
+        managedAccounts.set(null);
         readinessGate.reset();
         streamDiagnostics.recordPhase(IbkrConnectionPhase.DISCONNECTED);
         verifiedStreamRegistry.clearAll();
@@ -315,9 +319,15 @@ public class IBKRClientService {
         log.info("IBKR next order id baseline={}", orderId);
     }
 
-    void onManagedAccounts() {
+    public void onManagedAccounts(String accountsList) {
+        managedAccounts.set(accountsList == null ? null : accountsList.trim());
         readinessGate.onManagedAccounts();
         streamDiagnostics.recordPhase(readinessGate.phase());
+    }
+
+    /** Latest IBKR managedAccounts payload, or null when the session has not provided one. */
+    public String managedAccountList() {
+        return managedAccounts.get();
     }
 
     void onMarketDataFarmHealthy() {
@@ -577,6 +587,7 @@ public class IBKRClientService {
         connected.set(false);
         ready.set(false);
         liveSubscribed.set(false);
+        managedAccounts.set(null);
         streamDiagnostics.recordReconnect("DISCONNECTED", "socket closed");
         teardownReader();
         BrokerConnectionLifecycleListener listener = lifecycleListener;

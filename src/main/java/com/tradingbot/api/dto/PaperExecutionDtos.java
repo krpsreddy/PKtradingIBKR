@@ -34,6 +34,19 @@ public final class PaperExecutionDtos {
         String executionPolicyLabel;
         boolean simulatedFillsOnly;
         boolean autoExecutionBlocked;
+        /** PAPER or LIVE broker profile. Independent of {@code mode}. */
+        String brokerProfile;
+        /** Profile and gateway allow paper execution. Does not mean execution is ON. */
+        boolean paperSafetyEligible;
+        /** Why an order would not be sent. Null when the current mode is not blocked by safety. */
+        String executionBlockReason;
+        /** True only when IBKR is connected and streaming. */
+        boolean liveIbkrMarksAvailable;
+        /**
+         * True only when fills are simulated and a live IBKR mark is actually available.
+         * The disconnected case is false.
+         */
+        boolean liveIbkrMarksStatementSupported;
     }
 
     @Value
@@ -99,6 +112,10 @@ public final class PaperExecutionDtos {
         BigDecimal limitPrice;
         Boolean simulatedFill;
         Instant createdAt;
+        /** IBKR_LAST, CANDLE_CLOSE, or UNAVAILABLE. A candle is not an IBKR execution. */
+        String markSource;
+        Long markAsOfEpochMs;
+        String markFreshness;
         /** Phase 239 — pending exit at IBKR */
         Integer exitIbkrOrderId;
         String exitOrderStatus;

@@ -8,7 +8,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 @Component
 public class BackgroundHydrationRuntimeState {
 
-    private final AtomicBoolean enabled = new AtomicBoolean(true);
+    /** Fresh process is off. A profile or explicit control may turn it on. */
+    private final AtomicBoolean enabled = new AtomicBoolean(false);
 
     public boolean isEnabled() {
         return enabled.get();

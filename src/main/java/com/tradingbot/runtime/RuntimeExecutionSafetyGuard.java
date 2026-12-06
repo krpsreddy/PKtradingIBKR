@@ -49,6 +49,23 @@ public class RuntimeExecutionSafetyGuard {
         return requested && runtimeProfile.allowsAutoPaper();
     }
 
+    /**
+     * Explicit activation. Live runtime cannot leave OFF. Unrecognized live-family
+     * modes are rejected by the caller when this returns them unchanged only for paper.
+     */
+    public PaperExecutionMode explicitExecutionMode(PaperExecutionMode requested) {
+        if (requested == null || requested == PaperExecutionMode.OFF) {
+            return PaperExecutionMode.OFF;
+        }
+        if (runtimeProfile.isLiveRuntime()) {
+            throw new IllegalStateException("Paper execution is blocked on LIVE runtime");
+        }
+        if (requested.isLiveFamily() || requested == PaperExecutionMode.PAPER_SELECTIVE) {
+            throw new IllegalArgumentException(requested + " not enabled");
+        }
+        return requested;
+    }
+
     public PaperExecutionMode coercePaperExecutionMode(PaperExecutionMode requested) {
         if (requested == null) {
             return PaperExecutionMode.OFF;

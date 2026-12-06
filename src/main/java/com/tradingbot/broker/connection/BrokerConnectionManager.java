@@ -12,6 +12,7 @@ import com.tradingbot.dataintegrity.recovery.ReconnectRecoveryCoordinator;
 import com.tradingbot.intelligence.live.runtime.RuntimeBootstrapService;
 import com.tradingbot.services.TradingSymbolService;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
@@ -76,9 +77,16 @@ public class BrokerConnectionManager implements BrokerConnectionLifecycleListene
         this.reconnectRecoveryProvider = reconnectRecoveryProvider;
     }
 
+    @Value("${app.runtime-workers.enabled:true}")
+    private boolean runtimeWorkersEnabled = true;
+
     @PostConstruct
     public void init() {
         ibkrClientService.setConnectionLifecycleListener(this);
+        if (!runtimeWorkersEnabled) {
+            log.info("Broker startup connect skipped");
+            return;
+        }
         BrokerProfile profile = catalog.resolveStartupProfile(loadLastProfileId());
         log.info("BrokerConnectionManager starting profile={} port={}", profile.id(), profile.port());
         connectInternal(profile, false);

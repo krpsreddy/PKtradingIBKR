@@ -1,7 +1,6 @@
 package com.tradingbot.paper;
 
 import com.tradingbot.config.IBKRProperties;
-import com.tradingbot.config.PaperExecutionProperties;
 import com.tradingbot.ibkr.IBKRClientService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -12,7 +11,6 @@ public class IbkrGatewaySafetyService {
 
     private final IBKRProperties ibkrProperties;
     private final IBKRClientService ibkrClientService;
-    private final PaperExecutionProperties paperExecutionProperties;
 
     public IbkrGatewayMode resolveGatewayMode() {
         if (!ibkrClientService.isConnected()) {
@@ -29,14 +27,10 @@ public class IbkrGatewaySafetyService {
     }
 
     /**
-     * Hard safety: PAPER_RESEARCH requires paper gateway; live modes require live gateway.
+     * Port check only. Simulated fills are not an exemption: a broker order still has
+     * to pass {@link BrokerOrderGate}, which also requires a verified paper account.
      */
     public SafetyValidation validate(PaperExecutionMode mode) {
-        if (mode == PaperExecutionMode.PAPER_RESEARCH
-                && paperExecutionProperties.isSimulatedFillsOnly()
-                && paperExecutionProperties.isResearchEnabled()) {
-            return SafetyValidation.ok(IbkrGatewayMode.DISCONNECTED);
-        }
         IbkrGatewayMode gateway = resolveGatewayMode();
         if (gateway == IbkrGatewayMode.DISCONNECTED) {
             return SafetyValidation.blocked("IBKR gateway not connected");

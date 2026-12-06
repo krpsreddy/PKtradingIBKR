@@ -11,6 +11,7 @@ import com.tradingbot.bearish.TopBearishOpportunitySelector;
 import com.tradingbot.config.IBKRProperties;
 import com.tradingbot.ibkr.IBKRClientService;
 import com.tradingbot.paper.*;
+import com.tradingbot.runtime.RuntimeProfileService;
 import com.tradingbot.scanner.audit.ScannerMissedOpportunityAuditService;
 import com.tradingbot.services.TradingSymbolService;
 import lombok.RequiredArgsConstructor;
@@ -41,6 +42,7 @@ public class LiveTraderSnapshotService {
     private final TopBearishOpportunitySelector topBearishSelector;
     private final ScannerMissedOpportunityAuditService scannerAuditService;
     private final PaperExecutionPolicyService paperExecutionPolicyService;
+    private final RuntimeProfileService runtimeProfileService;
 
     public LiveTraderDtos.Tier1SnapshotDto tier1() {
         liveScannerService.requestRefreshIfStale(12_000);
@@ -134,6 +136,24 @@ public class LiveTraderSnapshotService {
                 .executionPolicyLabel(paperExecutionPolicyService.executionModeLabel())
                 .simulatedFillsOnly(paperExecutionPolicyService.isSimulatedModeActive())
                 .autoExecutionBlocked(paperExecutionPolicyService.isSimulatedModeActive())
+                .brokerProfile(ExecutionContract.brokerProfile(runtimeProfileService.isLiveRuntime()))
+                .paperSafetyEligible(ExecutionContract.paperSafetyEligible(
+                        runtimeProfileService.isPaperRuntime(),
+                        runtimeProfileService.allowsAutoPaper(),
+                        safety.allowed()))
+                .executionBlockReason(ExecutionContract.executionBlockReason(
+                        mode,
+                        safety.allowed(),
+                        safety.reason(),
+                        paperExecutionPolicyService.isSimulatedModeActive(),
+                        ibkrClientService.isConnected()))
+                .liveIbkrMarksAvailable(ExecutionContract.liveIbkrMarksAvailable(
+                        ibkrClientService.isConnected(),
+                        ibkrClientService.isConnectedAndStreaming()))
+                .liveIbkrMarksStatementSupported(ExecutionContract.liveIbkrMarksStatementSupported(
+                        paperExecutionPolicyService.isSimulatedModeActive(),
+                        ibkrClientService.isConnected(),
+                        ibkrClientService.isConnectedAndStreaming()))
                 .build();
     }
 

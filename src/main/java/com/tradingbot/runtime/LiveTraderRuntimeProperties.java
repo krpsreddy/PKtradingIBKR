@@ -7,7 +7,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties(prefix = "live-trader")
 public class LiveTraderRuntimeProperties {
 
-    private String executionMode = "AUTO_PAPER";
+    private String executionMode = "MANUAL_ASSIST";
 
     private boolean autoPaperEnabled = false;
 

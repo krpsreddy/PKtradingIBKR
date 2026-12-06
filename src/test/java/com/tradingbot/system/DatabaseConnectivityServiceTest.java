@@ -2,31 +2,28 @@ package com.tradingbot.system;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.test.context.TestPropertySource;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+/**
+ * Uses the in-memory test datasource. Scanner bootstrap and scheduled workers stay off.
+ */
 @SpringBootTest
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@TestPropertySource(properties = {
-        "spring.datasource.url=jdbc:postgresql://localhost:5432/trading_signals",
-        "db.remote.host=localhost"
-})
 class DatabaseConnectivityServiceTest {
 
     @Autowired
     DatabaseConnectivityService databaseConnectivityService;
 
     @Test
-    void test_localPostgresWhenAvailable() {
+    void testReadsTheTestDatabase() {
         DbTestResult result = databaseConnectivityService.test();
         assertNotNull(result);
-        if (result.connected()) {
-            assertTrue(result.postgresVersion().contains("PostgreSQL"));
-            assertNotNull(result.serverTime());
-        }
+        assertTrue(result.connected(), result.error());
+        assertNotNull(result.serverTime());
+        assertNotNull(result.postgresVersion());
+        assertFalse(result.postgresVersion().isBlank());
     }
 }

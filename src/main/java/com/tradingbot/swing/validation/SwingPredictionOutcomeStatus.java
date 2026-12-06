@@ -5,5 +5,9 @@ public enum SwingPredictionOutcomeStatus {
     OPEN,
     SUCCESS,
     PARTIAL_SUCCESS,
-    FAILURE
+    FAILURE,
+    /** Closed without a scored result. Excluded from the accuracy denominator. */
+    EXPIRED,
+    /** Record cannot be scored. Excluded from the accuracy denominator. */
+    INVALIDATED
 }

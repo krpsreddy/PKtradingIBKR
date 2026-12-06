@@ -34,6 +34,7 @@ public class PaperExecutionResearchService {
     private final PaperExecutionIntelligenceCoordinator paperIntelligence;
     private final RuntimeProfileService runtimeProfileService;
     private final PaperExecutionPolicyService policyService;
+    private final BrokerOrderGate brokerOrderGate;
 
     @Transactional
     public PaperExecutionRecord submitProbe(PaperProbeRequest request) {
@@ -65,8 +66,9 @@ public class PaperExecutionResearchService {
         if (!properties.isResearchEnabled()) {
             return saveBlocked(record, "Paper execution research disabled (use evolution profile)");
         }
-        if (!safety.allowed()) {
-            return saveBlocked(record, safety.reason());
+        BrokerOrderGate.Decision open = brokerOrderGate.executionOpen();
+        if (!open.allowed()) {
+            return saveBlocked(record, open.reason());
         }
         if (mode != PaperExecutionMode.PAPER_RESEARCH) {
             return saveBlocked(record, "Execution mode is " + mode.name());
@@ -85,17 +87,22 @@ public class PaperExecutionResearchService {
         }
         repository.save(record);
 
-        if (paperIntelligence.isSimulatedFillsOnly()) {
-            if (policyService.isIbkrPaperOnly()) {
-                record.setStatus(PaperExecutionStatus.REJECTED);
-                record.setBlockedReason(policyService.rejectSimulatedCreationReason());
-                return repository.save(record);
-            }
+        if (properties.isSimulatedFillsOnly()) {
             if (opp != null) {
                 return paperIntelligence.executeSimulatedEntry(record, opp, request.planSource());
             }
             record.setStatus(PaperExecutionStatus.REJECTED);
             record.setBlockedReason("Simulated fills require ranked opportunity context");
+            return repository.save(record);
+        }
+
+        if (!safety.allowed()) {
+            return saveBlocked(record, safety.reason());
+        }
+        BrokerOrderGate.Decision broker = brokerOrderGate.admitBrokerOrder();
+        if (!broker.allowed()) {
+            record.setStatus(PaperExecutionStatus.REJECTED);
+            record.setBlockedReason(broker.reason());
             return repository.save(record);
         }
 
