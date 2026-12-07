@@ -8,6 +8,7 @@ import com.ib.client.TickType;
 import com.tradingbot.broker.connection.BrokerConnectionLifecycleListener;
 import com.tradingbot.broker.model.BrokerProfile;
 import com.tradingbot.candle.CandleAggregatorService;
+import com.tradingbot.candle.LiveBarTradeTicks;
 import com.tradingbot.config.IBKRProperties;
 import com.tradingbot.config.TradingProperties;
 import com.tradingbot.services.MarketTime;
@@ -90,6 +91,7 @@ public class IBKRClientService {
     private final Map<String, Integer> symbolToTickerId = new ConcurrentHashMap<>();
     private final Map<Integer, Double> lastPrices = new ConcurrentHashMap<>();
     private final Map<Integer, Long> lastVolumes = new ConcurrentHashMap<>();
+    private final LiveBarTradeTicks.CumulativeDayVolume cumulativeDayVolume = new LiveBarTradeTicks.CumulativeDayVolume();
     private final Map<Integer, Long> lastTickEpochMs = new ConcurrentHashMap<>();
     private final Map<Integer, Double> referenceClosePrices = new ConcurrentHashMap<>();
     private final Deque<String> connectionLogs = new ArrayDeque<>();
@@ -731,7 +733,12 @@ public class IBKRClientService {
             liveSubscribed.set(true);
             readinessGate.markStreamActive();
             log.debug("Tick price {} field={} price={}", symbol, field, price);
-            candleAggregatorService.onTick(symbol, price, lastVolumes.getOrDefault(tickerId, 0L));
+            if (LiveBarTradeTicks.isTradePriceField(field)) {
+                candleAggregatorService.onTradePrice(symbol, price);
+            } else {
+                // BID / ASK / MARK_PRICE: a quote, never a trade. Do not touch the bar.
+                candleAggregatorService.onQuoteTick(symbol, price);
+            }
         } else if (field == TickType.CLOSE.index() || field == TickType.DELAYED_CLOSE.index()) {
             referenceClosePrices.put(tickerId, price);
         }
@@ -750,9 +757,13 @@ public class IBKRClientService {
             long volume = (long) size;
             lastVolumes.put(tickerId, volume);
             verifiedStreamRegistry.recordVolume(symbol, System.currentTimeMillis());
-            Double lastPrice = lastPrices.get(tickerId);
-            if (lastPrice != null) {
-                candleAggregatorService.onTick(symbol, lastPrice, volume);
+        }
+        // Bar volume = change in IBKR cumulative day volume. LAST_SIZE is only the
+        // latest sampled trade size, and the last known price may be a quote.
+        if (LiveBarTradeTicks.isCumulativeVolumeField(field)) {
+            long traded = cumulativeDayVolume.onCumulativeVolume(symbol, (long) size);
+            if (traded > 0) {
+                candleAggregatorService.onTradeVolume(symbol, traded);
             }
         }
     }
