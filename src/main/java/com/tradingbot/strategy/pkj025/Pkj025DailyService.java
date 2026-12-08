@@ -17,6 +17,10 @@ import com.tradingbot.strategy.daily.StrategyOrderRepository;
 import com.tradingbot.strategy.daily.StrategyPosition;
 import com.tradingbot.strategy.daily.StrategyPositionRepository;
 import com.tradingbot.strategy.daily.StrategyRunState;
+import com.tradingbot.strategy.daily.StrategyBenchmarkSession;
+import com.tradingbot.strategy.daily.StrategyBenchmarkSessionRepository;
+import com.tradingbot.strategy.daily.StrategyBlockedSetup;
+import com.tradingbot.strategy.daily.StrategyBlockedSetupRepository;
 import com.tradingbot.strategy.daily.StrategyRunStateRepository;
 import com.tradingbot.strategy.daily.StrategySignal;
 import com.tradingbot.strategy.daily.StrategySignalRepository;
@@ -67,6 +71,8 @@ public class Pkj025DailyService implements StrategySwitchListener {
     private final StrategyOrderRepository orders;
     private final StrategyPositionRepository positions;
     private final StrategyRunStateRepository runStates;
+    private final StrategyBenchmarkSessionRepository benchmarkSessions;
+    private final StrategyBlockedSetupRepository blockedSetups;
     private final DailyOrderRouter router;
     private final Clock clock;
 
@@ -75,8 +81,10 @@ public class Pkj025DailyService implements StrategySwitchListener {
                               NyseSessionCalendar calendar, StrategySelectionService selection,
                               StrategySignalRepository signals, StrategyOrderRepository orders,
                               StrategyPositionRepository positions, StrategyRunStateRepository runStates,
+                              StrategyBenchmarkSessionRepository benchmarkSessions,
+                              StrategyBlockedSetupRepository blockedSetups,
                               DailyOrderRouter router) {
-        this(strategy, props, candles, calendar, selection, signals, orders, positions, runStates, router,
+        this(strategy, props, candles, calendar, selection, signals, orders, positions, runStates, benchmarkSessions, blockedSetups, router,
                 Clock.system(SessionCalendar.MARKET_ZONE));
     }
 
@@ -84,6 +92,8 @@ public class Pkj025DailyService implements StrategySwitchListener {
                        NyseSessionCalendar calendar, StrategySelectionService selection,
                        StrategySignalRepository signals, StrategyOrderRepository orders,
                        StrategyPositionRepository positions, StrategyRunStateRepository runStates,
+                       StrategyBenchmarkSessionRepository benchmarkSessions,
+                       StrategyBlockedSetupRepository blockedSetups,
                        DailyOrderRouter router, Clock clock) {
         this.strategy = strategy;
         this.props = props;
@@ -94,6 +104,8 @@ public class Pkj025DailyService implements StrategySwitchListener {
         this.orders = orders;
         this.positions = positions;
         this.runStates = runStates;
+        this.benchmarkSessions = benchmarkSessions;
+        this.blockedSetups = blockedSetups;
         this.router = router;
         this.clock = clock;
     }
@@ -338,7 +350,9 @@ public class Pkj025DailyService implements StrategySwitchListener {
         p.setEntryPrice(price);
         p.setQuantity(qty);
         p.setEntryOrderId(o.getId());
-        p.setLastClose(bar.close());
+        // Entry-time information only: the new position is valued at its fill price until this session's close
+        // is evaluated, so later buys in the same morning are sized without the (future) same-day close.
+        p.setLastClose(price);
         p.setLastMarkDate(bar.date());
         p.setCreatedAt(Instant.now());
         p.setUpdatedAt(Instant.now());
@@ -407,21 +421,34 @@ public class Pkj025DailyService implements StrategySwitchListener {
         }
 
         String benchSym = norm(props.getBenchmarkSymbol());
-        Pkj025Strategy.BenchmarkEvaluation bench = strategy.evaluateBenchmark(upTo(data.get(benchSym), s), s);
+        List<DailyBar> benchBars = upTo(data.get(benchSym), s);
+        Pkj025Strategy.BenchmarkEvaluation bench = strategy.evaluateBenchmark(benchBars, s);
+        boolean active = selection.isActive(ID);
         if (!"OK".equals(bench.status())) {
             c.benchmarkStatus = bench.status() + " for " + benchSym + " on " + s + ": no entries";
+            recordBenchmark(s, benchSym, benchBars, bench, active, List.of(), origin);
             // A missing benchmark candle stops the run here so the session is retried when the data arrives.
             return !Pkj025Strategy.BENCHMARK_MISSING.equals(bench.status());
         }
         c.benchmarkStatus = "OK " + benchSym + " SMA" + props.getBenchmarkSmaLength()
                 + (Boolean.TRUE.equals(bench.rising()) ? " rising" : " not rising (entries blocked)") + " on " + s;
-        if (!selection.isActive(ID)) {
+        if (!active) {
             c.note = "PKJ-025 is not the active strategy: exits only";
+            recordBenchmark(s, benchSym, benchBars, bench, false, List.of(), origin);
             return true;
         }
         if (!Boolean.TRUE.equals(bench.rising())) {
+            // Observability only: record the setups the filter blocked. Nothing is queued.
+            List<StrategyBlockedSetup> blocked = blockedByBenchmark(s, data, universe, held, origin);
+            c.benchmarkBlocked += blocked.size();
+            recordBenchmark(s, benchSym, benchBars, bench, true, blocked, origin);
+            if (!blocked.isEmpty()) {
+                log.info("PKJ-025 {}: {} SMA{} not rising; {} eligible setup(s) blocked: {}", s, benchSym,
+                        props.getBenchmarkSmaLength(), blocked.size(), trim(blockedSymbolList(blocked), 300));
+            }
             return true;
         }
+        recordBenchmark(s, benchSym, benchBars, bench, true, List.of(), origin);
         record Candidate(String symbol, Pkj025Strategy.EntryEvaluation eval) {
         }
         List<Candidate> candidates = new ArrayList<>();
@@ -625,6 +652,119 @@ public class Pkj025DailyService implements StrategySwitchListener {
                 runStates.findById(ID).orElse(null), selection.activeStrategyId());
     }
 
+    // ------------------------------------------------------------------ benchmark observability
+
+    /** Eligible setups (trend and RSI rules pass, symbol not held) on a session where the benchmark filter is off. */
+    private List<StrategyBlockedSetup> blockedByBenchmark(LocalDate s, Map<String, List<DailyBar>> data, Set<String> universe,
+                                                          Set<String> held, String origin) {
+        record Setup(String symbol, Pkj025Strategy.EntryEvaluation eval) {
+        }
+        List<Setup> setups = new ArrayList<>();
+        for (String sym : universe) {
+            if (held.contains(sym)) {
+                continue;
+            }
+            Pkj025Strategy.EntryEvaluation en = strategy.evaluateEntry(upTo(data.get(sym), s), s,
+                    new Pkj025Strategy.BenchmarkEvaluation("OK", Boolean.TRUE, Double.NaN, Double.NaN));
+            if (en.entry()) {
+                setups.add(new Setup(sym, en));
+            }
+        }
+        setups.sort(Comparator.comparingDouble((Setup x) -> x.eval().rsi()).thenComparing(Setup::symbol));
+        List<StrategyBlockedSetup> out = new ArrayList<>();
+        for (Setup st : setups) {
+            if (blockedSetups.existsByStrategyIdAndSessionDateAndSymbol(ID, s, st.symbol())) {
+                out.addAll(blockedSetups.findByStrategyIdAndSessionDateOrderByRsiAscSymbolAsc(ID, s).stream()
+                        .filter(b -> b.getSymbol().equals(st.symbol())).toList());
+                continue;
+            }
+            StrategyBlockedSetup b = new StrategyBlockedSetup();
+            b.setStrategyId(ID);
+            b.setSessionDate(s);
+            b.setSymbol(st.symbol());
+            b.setClosePrice(nan(st.eval().close()));
+            b.setRsi(nan(st.eval().rsi()));
+            b.setSmaTrend(nan(st.eval().smaTrend()));
+            b.setReason("BENCHMARK_NOT_RISING");
+            b.setOrigin(trim(origin, 16));
+            b.setCreatedAt(Instant.now());
+            out.add(blockedSetups.save(b));
+        }
+        return out;
+    }
+
+    private void recordBenchmark(LocalDate s, String benchSym, List<DailyBar> benchBars,
+                                 Pkj025Strategy.BenchmarkEvaluation bench, boolean active,
+                                 List<StrategyBlockedSetup> blocked, String origin) {
+        StrategyBenchmarkSession row = benchmarkSessions.findByStrategyIdAndSessionDate(ID, s)
+                .orElseGet(StrategyBenchmarkSession::new);
+        row.setStrategyId(ID);
+        row.setSessionDate(s);
+        row.setBenchmarkSymbol(benchSym);
+        DailyBar last = benchBars.isEmpty() ? null : benchBars.get(benchBars.size() - 1);
+        row.setBenchmarkClose(last != null && last.date().equals(s) ? last.close() : null);
+        row.setSma(nan(bench.sma()));
+        row.setSmaLookback(nan(bench.smaLookback()));
+        row.setSmaLength(props.getBenchmarkSmaLength());
+        row.setLookbackSessions(props.getBenchmarkSlopeLookback());
+        row.setStatus(bench.status());
+        row.setPassed(bench.rising());
+        row.setStrategyActive(active);
+        row.setBlockedSetups(blocked.size());
+        row.setBlockedSymbols(blocked.isEmpty() ? null : trim(blockedSymbolList(blocked), 1000));
+        row.setOrigin(trim(origin, 16));
+        row.setUpdatedAt(Instant.now());
+        benchmarkSessions.save(row);
+    }
+
+    private static String blockedSymbolList(List<StrategyBlockedSetup> blocked) {
+        List<String> parts = new ArrayList<>();
+        for (StrategyBlockedSetup b : blocked) {
+            parts.add(b.getSymbol());
+        }
+        return String.join(",", parts);
+    }
+
+    /** Per-session benchmark filter history with the setups it blocked. Without dates: the latest 60 sessions. */
+    @Transactional(readOnly = true)
+    public List<Pkj025Dtos.BenchmarkSessionDto> benchmarkHistory(LocalDate from, LocalDate to) {
+        List<StrategyBenchmarkSession> rows;
+        if (from == null && to == null) {
+            rows = new ArrayList<>(benchmarkSessions.findTop60ByStrategyIdOrderBySessionDateDesc(ID));
+            rows.sort(Comparator.comparing(StrategyBenchmarkSession::getSessionDate));
+        } else {
+            rows = benchmarkSessions.findByStrategyIdAndSessionDateBetweenOrderBySessionDateAsc(ID,
+                    from != null ? from : LocalDate.of(1900, 1, 1), to != null ? to : LocalDate.of(2999, 12, 31));
+        }
+        if (rows.isEmpty()) {
+            return List.of();
+        }
+        Map<LocalDate, List<Pkj025Dtos.BlockedSetupDto>> bySession = new HashMap<>();
+        for (Pkj025Dtos.BlockedSetupDto b : blockedSetups(rows.get(0).getSessionDate(), rows.get(rows.size() - 1).getSessionDate())) {
+            bySession.computeIfAbsent(b.sessionDate(), k -> new ArrayList<>()).add(b);
+        }
+        List<Pkj025Dtos.BenchmarkSessionDto> out = new ArrayList<>();
+        for (StrategyBenchmarkSession r : rows) {
+            out.add(new Pkj025Dtos.BenchmarkSessionDto(r.getSessionDate(), r.getBenchmarkSymbol(), r.getStatus(),
+                    r.getPassed(), r.getBenchmarkClose(), r.getSma(), r.getSmaLookback(), r.getSmaLength(),
+                    r.getLookbackSessions(), r.getStrategyActive(), r.getBlockedSetups() == null ? 0 : r.getBlockedSetups(),
+                    bySession.getOrDefault(r.getSessionDate(), List.of())));
+        }
+        return out;
+    }
+
+    /** Setups blocked by the benchmark filter in [from, to] (defaults: all history). */
+    @Transactional(readOnly = true)
+    public List<Pkj025Dtos.BlockedSetupDto> blockedSetups(LocalDate from, LocalDate to) {
+        List<Pkj025Dtos.BlockedSetupDto> out = new ArrayList<>();
+        for (StrategyBlockedSetup b : blockedSetups.findByStrategyIdAndSessionDateBetweenOrderBySessionDateAscRsiAscSymbolAsc(ID,
+                from != null ? from : LocalDate.of(1900, 1, 1), to != null ? to : LocalDate.of(2999, 12, 31))) {
+            out.add(new Pkj025Dtos.BlockedSetupDto(b.getSessionDate(), b.getSymbol(), b.getClosePrice(), b.getRsi(),
+                    b.getSmaTrend(), b.getReason()));
+        }
+        return out;
+    }
+
     // ------------------------------------------------------------------ data helpers
 
     Set<String> universe() {
@@ -730,6 +870,7 @@ public class Pkj025DailyService implements StrategySwitchListener {
         int skippedMax;
         int blocked;
         int evaluated;
+        int benchmarkBlocked;
         String benchmarkStatus;
         String note;
         final List<String> missing = new ArrayList<>();

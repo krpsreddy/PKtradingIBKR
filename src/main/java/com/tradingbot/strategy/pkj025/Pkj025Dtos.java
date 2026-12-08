@@ -51,4 +51,16 @@ public final class Pkj025Dtos {
                            long ordersCancelled, long positions, long positionsOpen, long positionsClosed,
                            StrategyRunState runState, String activeStrategyId) {
     }
+
+    /** Benchmark (SPY SMA rising) filter outcome for one session. passed=null when it could not be evaluated. */
+    public record BenchmarkSessionDto(LocalDate sessionDate, String benchmarkSymbol, String status, Boolean passed,
+                                      Double benchmarkClose, Double sma, Double smaLookback, Integer smaLength,
+                                      Integer lookbackSessions, Boolean strategyActive, int blockedSetups,
+                                      List<BlockedSetupDto> blocked) {
+    }
+
+    /** An eligible entry setup that the benchmark filter blocked (never queued or traded). */
+    public record BlockedSetupDto(LocalDate sessionDate, String symbol, Double close, Double rsi, Double smaTrend,
+                                  String reason) {
+    }
 }

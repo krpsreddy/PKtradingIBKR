@@ -20,6 +20,8 @@ import com.tradingbot.strategy.daily.StrategyOrder;
 import com.tradingbot.strategy.daily.StrategyOrderRepository;
 import com.tradingbot.strategy.daily.StrategyPosition;
 import com.tradingbot.strategy.daily.StrategyPositionRepository;
+import com.tradingbot.strategy.daily.StrategyBenchmarkSessionRepository;
+import com.tradingbot.strategy.daily.StrategyBlockedSetupRepository;
 import com.tradingbot.strategy.daily.StrategyRunStateRepository;
 import com.tradingbot.strategy.daily.StrategySignal;
 import com.tradingbot.strategy.daily.StrategySignalRepository;
@@ -61,6 +63,8 @@ class Pkj025DailyServiceIntegrationTest {
     @Autowired StrategyOrderRepository orders;
     @Autowired StrategyPositionRepository positions;
     @Autowired StrategyRunStateRepository runStates;
+    @Autowired StrategyBenchmarkSessionRepository benchmarkSessions;
+    @Autowired StrategyBlockedSetupRepository blockedSetupsRepo;
     @Autowired StrategySelectionRepository selectionRepo;
     @Autowired PaperExecutionRecordRepository intradayRecords;
 
@@ -125,7 +129,7 @@ class Pkj025DailyServiceIntegrationTest {
         selection = new StrategySelectionService(selectionRepo, registry, bf.getBeanProvider(StrategySwitchListener.class),
                 StrategyIds.INTRADAY);
         Pkj025DailyService svc = new Pkj025DailyService(strategy, props, candles, calendar, selection, signals, orders,
-                positions, runStates, new DailyOrderRouter(gate, paperProps), clock);
+                positions, runStates, benchmarkSessions, blockedSetupsRepo, new DailyOrderRouter(gate, paperProps), clock);
         bf.addBean("pkj025", svc);
         return svc;
     }
