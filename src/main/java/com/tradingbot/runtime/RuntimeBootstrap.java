@@ -35,11 +35,13 @@ public class RuntimeBootstrap {
     /**
      * A fresh process never enables paper or auto execution from profile flags.
      * Explicit activation is {@code PUT /api/live-trader/runtime/execution}.
+     * Scanning is left as set at bean creation (off unless
+     * {@code live-trader.scanning-on-startup=true}); it is not execution.
      */
     private void applyConfiguredExecution() {
         executionControl.disable();
         runtimeState.apply(new LiveTraderDtos.SetRuntimeControlsRequest(
-                false,
+                null,
                 false,
                 false,
                 PaperExecutionMode.OFF,

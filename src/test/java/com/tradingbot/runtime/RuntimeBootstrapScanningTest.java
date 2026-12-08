@@ -100,4 +100,23 @@ class RuntimeBootstrapScanningTest {
         verify(bearishAssist, never()).setMode(any());
         verify(hydration, never()).setEnabled(true);
     }
+
+    @Test
+    void scanningOnStartupSurvivesReadyEventAndExecutionStaysOff() {
+        when(profile.allowsAutoPaper()).thenReturn(true);
+        when(profile.isAutoPaperEnabled()).thenReturn(true);
+        org.springframework.test.util.ReflectionTestUtils.setField(state, "scanningOnStartup", true);
+        org.springframework.test.util.ReflectionTestUtils.invokeMethod(state, "applyScanningStartupDefault");
+
+        bootstrap.onReady();
+
+        org.junit.jupiter.api.Assertions.assertTrue(state.isScanningEnabled());
+        org.junit.jupiter.api.Assertions.assertTrue(state.snapshot().scanningEnabled());
+        assertFalse(state.isTelegramEnabled());
+        assertFalse(state.isAutoExecutionEnabled());
+        assertFalse(state.isKillSwitchActive());
+        assertEquals(PaperExecutionMode.OFF, state.getExecutionMode());
+        verify(paperExecutionState).setMode(PaperExecutionMode.OFF);
+        verify(paperExecutionState, never()).setMode(PaperExecutionMode.PAPER_RESEARCH);
+    }
 }
