@@ -72,7 +72,7 @@ Override host: `--dart-define=PK_HOST=192.168.x.x`
 | `application-paper.properties` | PAPER runtime (8180, 4002, delayed, AUTO_PAPER) |
 | `application-live.properties` | LIVE runtime (8080, 4001, live, MANUAL_ASSIST) |
 | `application-evolution.properties` | Legacy evolution (still works) |
-| `application-local.properties` | **Gitignored** — DB password `Kpr1412@postgres` |
+| `application-local.properties` | **Gitignored** — DB password `[stored in F:\pktradingIBKR\src\main\resources\application-local.properties (gitignored), not shown]` |
 
 DB defaults in `application.properties`:
 

@@ -192,7 +192,7 @@ cp src/main/resources/application-local.properties.example src/main/resources/ap
 Edit `src/main/resources/application-local.properties`:
 
 ```properties
-spring.datasource.password=Kpr1412@postgres
+spring.datasource.password=[stored in F:\pktradingIBKR\src\main\resources\application-local.properties (gitignored), not shown]
 # Uncomment if DB user is postgres, not your Mac login name:
 # spring.datasource.username=postgres
 ```
@@ -200,9 +200,9 @@ spring.datasource.password=Kpr1412@postgres
 Apply password in PostgreSQL:
 
 ```bash
-psql postgres -c "ALTER USER $(whoami) PASSWORD 'Kpr1412@postgres';"
+psql postgres -c "ALTER USER $(whoami) PASSWORD '[stored in F:\pktradingIBKR\src\main\resources\application-local.properties (gitignored), not shown]';"
 # or if you use role postgres:
-psql postgres -c "ALTER USER postgres PASSWORD 'Kpr1412@postgres';"
+psql postgres -c "ALTER USER postgres PASSWORD '[stored in F:\pktradingIBKR\src\main\resources\application-local.properties (gitignored), not shown]';"
 ```
 
 Test:
@@ -281,7 +281,7 @@ If this succeeds, backend dependencies are OK.
 Minimum file: `src/main/resources/application-local.properties` (gitignored)
 
 ```properties
-spring.datasource.password=Kpr1412@postgres
+spring.datasource.password=[stored in F:\pktradingIBKR\src\main\resources\application-local.properties (gitignored), not shown]
 ```
 
 Optional — Telegram (or use env vars):
@@ -294,7 +294,7 @@ export TELEGRAM_CHAT_ID="your_chat_id"
 Optional env overrides:
 
 ```bash
-export DB_PASSWORD='Kpr1412@postgres'
+export DB_PASSWORD='[stored in F:\pktradingIBKR\src\main\resources\application-local.properties (gitignored), not shown]'
 export DB_USERNAME=pk
 export DB_HOST=localhost
 export DB_PORT=5432
@@ -595,7 +595,7 @@ brew services start postgresql@16
 ./scripts/setup-postgres.sh
 cp src/main/resources/application-local.properties.example src/main/resources/application-local.properties
 # Edit password in application-local.properties
-psql postgres -c "ALTER USER $(whoami) PASSWORD 'Kpr1412@postgres';"
+psql postgres -c "ALTER USER $(whoami) PASSWORD '[stored in F:\pktradingIBKR\src\main\resources\application-local.properties (gitignored), not shown]';"
 
 # ========== IB API ==========
 mkdir -p lib

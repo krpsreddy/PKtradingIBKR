@@ -160,7 +160,7 @@ psql -U postgres -c "CREATE DATABASE trading_signals;"
 If your app uses Windows user `pk` as DB user (see `application.properties`), create role or use postgres:
 
 ```powershell
-psql -U postgres -c "CREATE USER pk WITH PASSWORD 'Kpr1412@postgres';"
+psql -U postgres -c "CREATE USER pk WITH PASSWORD '[stored in F:\pktradingIBKR\src\main\resources\application-local.properties (gitignored), not shown]';"
 psql -U postgres -c "GRANT ALL PRIVILEGES ON DATABASE trading_signals TO pk;"
 psql -U postgres -c "ALTER DATABASE trading_signals OWNER TO pk;"
 ```
@@ -241,7 +241,7 @@ notepad src\main\resources\application-local.properties
 Minimum:
 
 ```properties
-spring.datasource.password=Kpr1412@postgres
+spring.datasource.password=[stored in F:\pktradingIBKR\src\main\resources\application-local.properties (gitignored), not shown]
 spring.datasource.username=postgres
 ```
 
@@ -252,7 +252,7 @@ Optional session env (PowerShell):
 ```powershell
 $env:TELEGRAM_BOT_TOKEN = "your_token"
 $env:TELEGRAM_CHAT_ID = "your_chat_id"
-$env:DB_PASSWORD = "Kpr1412@postgres"
+$env:DB_PASSWORD = "[stored in F:\pktradingIBKR\src\main\resources\application-local.properties (gitignored), not shown]"
 ```
 
 ---
