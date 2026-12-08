@@ -28,14 +28,22 @@ public final class PortfolioDtos {
     }
 
     /**
-     * Per-strategy P&L. Dollar fields are null when the strategy's store does not record them
-     * (intraday paper records keep realized results in R multiples only).
+     * Per-strategy P&L. Dollar fields are null when the strategy's store does not record them.
+     * {@code realizedPnl} for intraday covers only closed trades with a recorded exit price; see {@code dollarCoverage}.
      */
     public record StrategyPnl(String strategyId, String name, String timeframe, boolean active, String basis,
                               int openPositions, int closedTrades, int wins, int losses, Double winRatePct,
                               Double profitFactor, String profitFactorUnit, Double realizedPnl, Double unrealizedPnl,
                               Double totalPnl, Double realizedR, Double equity, Double initialEquity, Double returnPct,
-                              boolean realizedDollarsAvailable, String note) {
+                              boolean realizedDollarsAvailable, String note, DollarCoverage dollarCoverage) {
+    }
+
+    /**
+     * How many closed trades have known realized dollars. {@code withoutDollars} trades were closed before
+     * exit prices were recorded (or lack a fill price/quantity) and are not reconstructable.
+     */
+    public record DollarCoverage(int closedTrades, int withDollars, int withoutDollars, Double coveragePct,
+                                 Double knownRealizedPnl, Double knownTransactionCosts, String note) {
     }
 
     /** Sum of the per-strategy dollar figures that exist. Equity bases are not summed. */

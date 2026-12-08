@@ -104,7 +104,7 @@ public class PaperPositionExitService {
             record.setExitOrderStatus(OrderLifecycleStatus.FILLED.name());
             repository.save(record);
             cooldownService.recordManualExit(record.getSymbol());
-            PaperExecutionRecord closed = researchService.markManualClose(record.getId(), exit);
+            PaperExecutionRecord closed = researchService.markClose(record.getId(), exit, IntradayDollarPnl.SOURCE_BROKER_FILL);
             closed.setExitQualityNote("IBKR_EXIT_FILL");
             repository.save(closed);
             exitAlertService.onPositionClosed(closed, exit);

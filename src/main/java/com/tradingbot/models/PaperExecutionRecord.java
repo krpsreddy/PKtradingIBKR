@@ -158,6 +158,25 @@ public class PaperExecutionRecord {
     @Column(name = "exit_submitted_at")
     private Instant exitSubmittedAt;
 
+    /**
+     * Realized dollar P&L (additive columns). Null for records closed before exit prices were recorded;
+     * those are never back-filled from R or estimates.
+     */
+    @Column(name = "exit_price", precision = 18, scale = 6)
+    private BigDecimal exitPrice;
+
+    /** BROKER_FILL (IBKR exit fill), LAST_PRICE (simulated exit at last price) or MANUAL. */
+    @Column(name = "exit_price_source", length = 32)
+    private String exitPriceSource;
+
+    /** Modelled round-trip transaction costs in dollars (see paper-execution.costs.*). */
+    @Column(name = "transaction_costs", precision = 18, scale = 6)
+    private BigDecimal transactionCosts;
+
+    /** (exit - fill) x quantity - transaction costs. */
+    @Column(name = "realized_pnl", precision = 18, scale = 6)
+    private BigDecimal realizedPnl;
+
     /** Phase 233 — entry Telegram sent once when position opens. */
     @Column(name = "telegram_entry_alert_sent")
     private Boolean telegramEntryAlertSent;

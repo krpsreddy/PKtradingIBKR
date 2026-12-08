@@ -143,4 +143,47 @@ class PortfolioViewServiceTest {
         assertThat(r.positions()).extracting(PortfolioDtos.PositionRow::symbol).containsExactly("AAPL");
         assertThat(r.warnings()).anyMatch(w -> w.contains("PKJ-025"));
     }
+
+    @Test
+    void intradayRealizedDollarsOnlyWhereExitPriceRecorded() {
+        when(research.history()).thenReturn(List.of(
+                PaperExecutionRecord.builder().status(PaperExecutionStatus.CLOSED).realizedR(new BigDecimal("0.02"))
+                        .fillPrice(new BigDecimal("100")).exitPrice(new BigDecimal("102")).quantity(10)
+                        .transactionCosts(new BigDecimal("0.808")).realizedPnl(new BigDecimal("19.192")).build(),
+                PaperExecutionRecord.builder().status(PaperExecutionStatus.CLOSED).realizedR(new BigDecimal("-0.01"))
+                        .fillPrice(new BigDecimal("50")).exitPrice(new BigDecimal("49.5")).quantity(20)
+                        .transactionCosts(new BigDecimal("0.796")).realizedPnl(new BigDecimal("-10.796")).build(),
+                // Closed before exit prices were recorded: R only, never estimated.
+                PaperExecutionRecord.builder().status(PaperExecutionStatus.CLOSED).realizedR(new BigDecimal("0.5"))
+                        .fillPrice(new BigDecimal("10")).quantity(1).build(),
+                PaperExecutionRecord.builder().status(PaperExecutionStatus.BLOCKED).build()));
+        PortfolioDtos.PnlResponse r = service.pnl();
+        PortfolioDtos.StrategyPnl intra = r.byStrategy().get(0);
+        assertThat(intra.closedTrades()).isEqualTo(3);
+        assertThat(intra.realizedDollarsAvailable()).isTrue();
+        assertThat(intra.realizedPnl()).isEqualTo(8.4);
+        assertThat(intra.realizedR()).isEqualTo(0.51);
+        assertThat(intra.profitFactorUnit()).isEqualTo("R");
+        assertThat(intra.totalPnl()).isEqualTo(8.4 + 15.0);
+        PortfolioDtos.DollarCoverage c = intra.dollarCoverage();
+        assertThat(c.closedTrades()).isEqualTo(3);
+        assertThat(c.withDollars()).isEqualTo(2);
+        assertThat(c.withoutDollars()).isEqualTo(1);
+        assertThat(c.coveragePct()).isEqualTo(66.67);
+        assertThat(c.knownTransactionCosts()).isEqualTo(1.6);
+        assertThat(r.combined().realizedIncludes()).containsExactly(StrategyIds.INTRADAY, StrategyIds.PKJ_025);
+        assertThat(r.combined().realizedPnl()).isEqualTo(4727.0);
+        assertThat(r.combined().note()).contains("cover 2 of 3 closed trades");
+        assertThat(r.warnings()).anyMatch(w -> w.contains("2 of 3"));
+        assertThat(r.byStrategy().get(1).dollarCoverage().withoutDollars()).isZero();
+    }
+
+    @Test
+    void legacyRecordsWithoutExitPricesKeepDollarsNull() {
+        PortfolioDtos.StrategyPnl intra = service.pnl().byStrategy().get(0);
+        assertThat(intra.realizedPnl()).isNull();
+        assertThat(intra.dollarCoverage().withDollars()).isZero();
+        assertThat(intra.dollarCoverage().withoutDollars()).isEqualTo(2);
+        assertThat(intra.dollarCoverage().knownRealizedPnl()).isNull();
+    }
 }

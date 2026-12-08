@@ -107,11 +107,17 @@ public class PortfolioViewService {
                 unrealizedIncludes.add(s.strategyId());
             }
         }
-        String note = "Combined = sum of the per-strategy dollar figures that exist. Intraday realized results are "
-                + "stored in R multiples only, so they are reported per strategy and not added to combined dollars. "
-                + "Equity bases differ per strategy and are not summed.";
+        StringBuilder note = new StringBuilder("Combined = sum of the per-strategy dollar figures that exist.");
+        for (PortfolioDtos.StrategyPnl s : by) {
+            PortfolioDtos.DollarCoverage c = s.dollarCoverage();
+            if (c != null && c.withoutDollars() > 0) {
+                note.append(' ').append(s.strategyId()).append(" realized dollars cover ").append(c.withDollars())
+                        .append(" of ").append(c.closedTrades()).append(" closed trades; the rest are R only.");
+            }
+        }
+        note.append(" Equity bases differ per strategy and are not summed.");
         PortfolioDtos.CombinedPnl combined = new PortfolioDtos.CombinedPnl(open, closed, round2(realized),
-                round2(unrealized), round2(realized + unrealized), realizedIncludes, unrealizedIncludes, note);
+                round2(unrealized), round2(realized + unrealized), realizedIncludes, unrealizedIncludes, note.toString());
         return new PortfolioDtos.PnlResponse(Instant.now(), selection.activeStrategyId(), combined, by, warnings);
     }
 
@@ -159,6 +165,9 @@ public class PortfolioViewService {
         double sumR = 0;
         double winR = 0;
         double lossR = 0;
+        int withDollars = 0;
+        double knownPnl = 0;
+        double knownCosts = 0;
         try {
             for (PaperExecutionRecord r : research.history()) {
                 if (r.getStatus() != PaperExecutionStatus.CLOSED) {
@@ -173,20 +182,42 @@ public class PortfolioViewService {
                 } else {
                     lossR += -rr;
                 }
+                if (r.getRealizedPnl() != null) {
+                    withDollars++;
+                    knownPnl += r.getRealizedPnl().doubleValue();
+                    if (r.getTransactionCosts() != null) {
+                        knownCosts += r.getTransactionCosts().doubleValue();
+                    }
+                }
             }
         } catch (RuntimeException ex) {
             warnings.add("Intraday history unavailable: " + ex.getMessage());
         }
         Double pf = lossR > 0 ? round2(winR / lossR) : null;
+        int without = closed - withDollars;
+        boolean dollars = withDollars > 0;
+        Double realized = dollars ? round2(knownPnl) : null;
+        Double total = unrealized == null ? realized
+                : round2((realized == null ? 0 : realized) + unrealized);
+        String coverageNote = closed == 0 ? "No closed intraday trades."
+                : without == 0 ? "All closed trades have recorded exit prices."
+                : without + " of " + closed + " closed trades have no recorded exit price (closed before dollar "
+                        + "P&L was recorded) and are not reconstructable; their results exist in R only.";
+        PortfolioDtos.DollarCoverage coverage = new PortfolioDtos.DollarCoverage(closed, withDollars, without,
+                closed == 0 ? null : round2(100.0 * withDollars / closed), dollars ? round2(knownPnl) : null,
+                dollars ? round2(knownCosts) : null, coverageNote);
+        if (without > 0) {
+            warnings.add("Intraday realized dollars cover " + withDollars + " of " + closed + " closed trades.");
+        }
         return new PortfolioDtos.StrategyPnl(StrategyIds.INTRADAY, name(StrategyIds.INTRADAY),
                 timeframe(StrategyIds.INTRADAY), selection.isActive(StrategyIds.INTRADAY), "paper_execution_records",
                 open.size(), closed, wins, closed - wins, closed == 0 ? null : round2(100.0 * wins / closed), pf, "R",
-                null, unrealized == null ? null : round2(unrealized), unrealized == null ? null : round2(unrealized),
-                round2(sumR), null, null, null, false,
-                "Realized results are stored as R multiples (no exit price in paper_execution_records). "
-                        + "History is limited to the latest 2000 records.");
+                realized, unrealized == null ? null : round2(unrealized), total,
+                round2(sumR), null, null, null, dollars,
+                "Win rate, profit factor and realizedR use the stored R values for all closed trades. Realized "
+                        + "dollars include only trades with a recorded exit price (" + withDollars + " of " + closed
+                        + "). History is limited to the latest 2000 records.", coverage);
     }
-
     // ------------------------------------------------------------------ PKJ-025 (strategy_position)
 
     List<PortfolioDtos.PositionRow> pkj025Rows(Pkj025Dtos.Dashboard dash, List<String> warnings) {
@@ -227,7 +258,10 @@ public class PortfolioViewService {
                 p.wins(), p.losses(), p.closedTrades() == 0 ? null : p.winRatePct(), p.profitFactor(), "USD",
                 p.realizedPnl(), p.unrealizedPnl(), round2(p.realizedPnl() + p.unrealizedPnl()), null, p.equity(),
                 p.initialEquity(), p.returnPct(), true,
-                "Simulator account, initial equity " + p.initialEquity() + ". Same figures as the PKJ-025 dashboard.");
+                "Simulator account, initial equity " + p.initialEquity() + ". Same figures as the PKJ-025 dashboard.",
+                new PortfolioDtos.DollarCoverage(p.closedTrades(), p.closedTrades(), 0,
+                        p.closedTrades() == 0 ? null : 100.0, p.realizedPnl(), null,
+                        "All simulator trades carry dollar P&L."));
     }
 
     // ------------------------------------------------------------------ helpers

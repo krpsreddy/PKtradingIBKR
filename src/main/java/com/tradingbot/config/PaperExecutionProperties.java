@@ -44,6 +44,17 @@ public class PaperExecutionProperties {
             "DEGRADING"
     ));
 
+    /** Round-trip cost model used for intraday realized dollar P&L. */
+    private Costs costs = new Costs();
+
+    @Data
+    public static class Costs {
+        /** Percent of notional charged on each side (entry and exit). Same default as the PKJ-025 simulator. */
+        private double commissionPct = 0.04;
+        /** Dollars per share charged on each side. */
+        private double perShare = 0.0;
+    }
+
     @Data
     public static class Research {
         private boolean enabled = false;

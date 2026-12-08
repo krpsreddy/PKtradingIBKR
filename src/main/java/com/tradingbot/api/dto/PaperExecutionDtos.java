@@ -83,6 +83,11 @@ public final class PaperExecutionDtos {
         BigDecimal mfeR;
         BigDecimal maeR;
         BigDecimal realizedR;
+        /** Realized dollars: null when the exit price was not recorded. */
+        BigDecimal exitPrice;
+        String exitPriceSource;
+        BigDecimal transactionCosts;
+        BigDecimal realizedPnl;
         Boolean continuationSurvival;
         Integer persistenceDurationSec;
         Boolean secondLegCaptured;
@@ -186,6 +191,10 @@ public final class PaperExecutionDtos {
                 .mfeR(r.getMfeR())
                 .maeR(r.getMaeR())
                 .realizedR(r.getRealizedR())
+                .exitPrice(r.getExitPrice())
+                .exitPriceSource(r.getExitPriceSource())
+                .transactionCosts(r.getTransactionCosts())
+                .realizedPnl(r.getRealizedPnl())
                 .continuationSurvival(r.getContinuationSurvival())
                 .persistenceDurationSec(r.getPersistenceDurationSec())
                 .secondLegCaptured(r.getSecondLegCaptured())

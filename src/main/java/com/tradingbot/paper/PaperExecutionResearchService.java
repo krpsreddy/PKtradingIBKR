@@ -120,7 +120,7 @@ public class PaperExecutionResearchService {
 
     @Transactional
     public PaperExecutionRecord markAdaptiveClose(Long id, BigDecimal exitPrice, String exitReason) {
-        PaperExecutionRecord record = markManualClose(id, exitPrice);
+        PaperExecutionRecord record = markClose(id, exitPrice, IntradayDollarPnl.SOURCE_LAST_PRICE);
         if (exitReason != null && !exitReason.isBlank()) {
             record.setExitQualityNote(exitReason);
         }
@@ -129,6 +129,15 @@ public class PaperExecutionResearchService {
 
     @Transactional
     public PaperExecutionRecord markManualClose(Long id, BigDecimal exitPrice) {
+        return markClose(id, exitPrice, IntradayDollarPnl.SOURCE_MANUAL);
+    }
+
+    /**
+     * Closes a record. {@code exitSource} labels where the exit price came from; realized dollars are
+     * recorded only when the fill price, exit price and quantity are all known.
+     */
+    @Transactional
+    public PaperExecutionRecord markClose(Long id, BigDecimal exitPrice, String exitSource) {
         PaperExecutionRecord record = repository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Record not found: " + id));
         record.setStatus(PaperExecutionStatus.CLOSED);
@@ -139,6 +148,7 @@ public class PaperExecutionResearchService {
                 record.setRealizedR(exitPrice.subtract(record.getFillPrice()).divide(risk, 4, java.math.RoundingMode.HALF_UP));
             }
         }
+        IntradayDollarPnl.apply(record, exitPrice, exitSource, properties.getCosts());
         metricsService.finalizeOnClose(record);
         String exitReason = record.getExitQualityNote() != null ? record.getExitQualityNote() : "MANUAL_CLOSE";
         if (paperIntelligence.isActive()) {
