@@ -21,6 +21,7 @@ import '../../widgets/runtime_controls_panel.dart';
 import '../../widgets/false_negative_outcomes_panel.dart';
 import '../../widgets/scanner_health_panel.dart';
 import '../../widgets/trading_readiness_card.dart';
+import '../../widgets/strategy_health_panel.dart';
 import '../../widgets/stream_utilization_panel.dart';
 import '../swing/swing_validation_screen.dart';
 
@@ -41,6 +42,10 @@ class MonitorScreen extends ConsumerWidget {
     return ListView(
       padding: screenListPadding(context),
       children: [
+        const _SectionTitle('Active strategy and platform health'),
+        const SizedBox(height: 6),
+        const StrategyHealthPanel(),
+        const SizedBox(height: 16),
         const _SectionTitle('Runtime'),
         const SizedBox(height: 6),
         _RuntimeBoard(runtime: rt),

@@ -5,6 +5,7 @@ import '../core/config/app_config.dart';
 import '../core/config/backend_config.dart';
 import '../core/navigation/app_shell_tab.dart';
 import '../core/navigation/shell_tab_index_provider.dart';
+import '../core/strategy/strategy_providers.dart';
 import '../core/theme/pk_theme.dart';
 import '../services/polling/live_trader_repository.dart';
 import '../services/polling/monitor_repository.dart';
@@ -33,6 +34,8 @@ class _ShellScreenState extends ConsumerState<ShellScreen> {
     final tab = AppShellTab.mainTabs[index];
     final live = ref.read(liveTerminalProvider.notifier);
     final monitor = ref.read(monitorProvider.notifier);
+    // Strategy-aware tabs read the active strategy and its data from the backend.
+    refreshStrategyData(ref.read(strategyRefreshTickProvider.notifier));
 
     switch (tab) {
       case AppShellTab.intraday:
@@ -40,6 +43,7 @@ class _ShellScreenState extends ConsumerState<ShellScreen> {
         monitor.setRefreshInterval(null);
         live.refreshNow();
       case AppShellTab.swing:
+      case AppShellTab.strategy:
         live.setQuoteRefreshInterval(null);
         monitor.setRefreshInterval(null);
       case AppShellTab.positions:
