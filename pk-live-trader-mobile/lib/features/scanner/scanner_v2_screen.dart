@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../widgets/strategy_attribution_chips.dart';
 import '../../core/config/scanner_ui_config.dart';
 import '../../core/config/scanner_ui_settings.dart';
 import '../../core/theme/pk_theme.dart';
@@ -870,6 +871,7 @@ class _ResultRowState extends State<_ResultRow> {
                   ),
                 ],
               ),
+              StrategyAttributionChips(symbol: row.symbol),
               const SizedBox(height: 4),
               if (status != null)
                 Text(status, style: const TextStyle(fontSize: 12, height: 1.25, color: PkTheme.text)),

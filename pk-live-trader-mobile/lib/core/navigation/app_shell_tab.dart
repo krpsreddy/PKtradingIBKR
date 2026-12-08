@@ -6,7 +6,7 @@ import '../../features/pnl/pnl_screen.dart';
 import '../../features/positions/positions_screen.dart';
 import '../../features/scanner/scanner_v2_screen.dart';
 import '../../features/strategy/strategy_screen.dart';
-import '../../features/swing/swing_screen.dart';
+import '../../features/swing/swing_tab_host.dart';
 
 /// Bottom navigation tabs — extend here (e.g. DISCOVERY, TRADINGVIEW) without renaming routes.
 enum AppShellTab {
@@ -25,7 +25,7 @@ enum AppShellTab {
 
   Widget buildPage() => switch (this) {
         AppShellTab.intraday => const IntradayScreen(),
-        AppShellTab.swing => const SwingScreen(),
+        AppShellTab.swing => const SwingTabHost(),
         AppShellTab.positions => const PositionsScreen(),
         AppShellTab.pnl => const PnlScreen(),
         AppShellTab.monitor => const MonitorScreen(),

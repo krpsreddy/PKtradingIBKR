@@ -5,7 +5,11 @@ import '../../core/navigation/app_shell_tab.dart';
 import '../../core/navigation/shell_tab_index_provider.dart';
 import '../../core/theme/pk_theme.dart';
 import '../../models/strategy_dashboard.dart';
+import '../../core/strategy/strategy_providers.dart';
 import '../../services/api/strategy_api.dart';
+import '../../widgets/strategy_dashboard_sections.dart';
+
+export '../../widgets/strategy_dashboard_sections.dart' show strategyDashboardSections;
 
 class StrategyViewState {
   const StrategyViewState(
@@ -38,9 +42,12 @@ class StrategyViewState {
 }
 
 class StrategyController extends StateNotifier<StrategyViewState> {
-  StrategyController(this._api) : super(const StrategyViewState());
+  StrategyController(this._api, {this.onSwitched}) : super(const StrategyViewState());
 
   final StrategyApi _api;
+
+  /// Called after a successful switch so every strategy-aware tab refetches.
+  final void Function()? onSwitched;
 
   Future<void> load({String? view}) async {
     state = state.copyWith(loading: true);
@@ -59,6 +66,7 @@ class StrategyController extends StateNotifier<StrategyViewState> {
     state = state.copyWith(loading: true);
     try {
       await _api.select(id);
+      onSwitched?.call();
       await load(view: id);
     } catch (e) {
       state = state.copyWith(
@@ -69,7 +77,10 @@ class StrategyController extends StateNotifier<StrategyViewState> {
 
 final strategyControllerProvider =
     StateNotifierProvider<StrategyController, StrategyViewState>(
-  (ref) => StrategyController(ref.watch(strategyApiProvider)),
+  (ref) => StrategyController(ref.watch(strategyApiProvider),
+      onSwitched: () => refreshStrategyData(
+          ref.read(strategyRefreshTickProvider.notifier),
+          force: true)),
 );
 
 class StrategyScreen extends ConsumerStatefulWidget {
@@ -101,7 +112,10 @@ class _StrategyScreenState extends ConsumerState<StrategyScreen> {
     final st = ref.watch(strategyControllerProvider);
     final ctl = ref.read(strategyControllerProvider.notifier);
     return RefreshIndicator(
-      onRefresh: () => ctl.load(),
+      onRefresh: () {
+        refreshStrategyData(ref.read(strategyRefreshTickProvider.notifier), force: true);
+        return ctl.load();
+      },
       child: ListView(
         padding: const EdgeInsets.all(PkTheme.screenPad),
         children: [
@@ -137,7 +151,7 @@ class StrategySelectorCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final active = catalog.active;
-    return _Card(
+    return StrategyCard(
       title: 'Active strategy',
       children: [
         Text(active?.name ?? catalog.activeStrategyId,
@@ -168,145 +182,6 @@ class StrategySelectorCard extends StatelessWidget {
       ],
     );
   }
-}
-
-List<Widget> strategyDashboardSections(StrategyDashboard d) {
-  String money(double v) =>
-      '${v < 0 ? '-' : ''}\$${v.abs().toStringAsFixed(2)}';
-  Color tone(double v) =>
-      v > 0 ? PkTheme.green : (v < 0 ? PkTheme.red : PkTheme.muted);
-  if (d.note != null && d.note!.isNotEmpty) {
-    return [
-      _Card(title: '${d.strategyId} · ${d.timeframe}', children: [
-        Text(d.note!, style: const TextStyle(color: PkTheme.muted))
-      ])
-    ];
-  }
-  return [
-    _Card(
-        title: '${d.strategyId} · ${d.timeframe} · ${d.executionMode}',
-        children: [
-          Text(
-              d.active
-                  ? 'Active: new entries allowed'
-                  : 'Not active: exits only',
-              style:
-                  TextStyle(color: d.active ? PkTheme.green : PkTheme.yellow)),
-          Text(
-              'Last session ${d.lastSignalSession.isEmpty ? '-' : d.lastSignalSession} · ${d.runStatus}',
-              style: const TextStyle(color: PkTheme.muted, fontSize: 12)),
-          if (d.benchmarkStatus.isNotEmpty)
-            Text(d.benchmarkStatus,
-                style: const TextStyle(color: PkTheme.muted, fontSize: 12)),
-        ]),
-    _Card(title: 'P&L and performance', children: [
-      _kv('Realized', money(d.realizedPnl), tone(d.realizedPnl)),
-      _kv('Unrealized', money(d.unrealizedPnl), tone(d.unrealizedPnl)),
-      _kv('Equity', '${money(d.equity)} (${d.returnPct.toStringAsFixed(2)}%)',
-          tone(d.returnPct)),
-      _kv(
-          'Closed trades',
-          '${d.closedCount} · win ${d.winRatePct.toStringAsFixed(0)}%',
-          PkTheme.text),
-      _kv('Profit factor', d.profitFactor?.toStringAsFixed(2) ?? 'n/a',
-          PkTheme.text),
-    ]),
-    _Card(title: 'Exposure', children: [
-      _kv('Open positions', '${d.openPositions.length} / ${d.maxPositions}',
-          PkTheme.text),
-      _kv('Market value', money(d.grossMarketValue), PkTheme.text),
-      _kv('Exposure', '${d.exposurePct.toStringAsFixed(1)}%', PkTheme.blue),
-      _kv('Cash', money(d.cash), PkTheme.text),
-    ]),
-    _Card(title: 'Signals (${d.signals.length})', children: [
-      if (d.signals.isEmpty) _empty('No signals on the last session'),
-      for (final s in d.signals)
-        _row('${s.symbol} ${s.type}',
-            '${s.status} · ${s.reason}${s.rsi == null ? '' : ' · RSI ${s.rsi!.toStringAsFixed(1)}'}'),
-    ]),
-    _Card(
-        title: 'Pending next-open orders (${d.pendingOrders.length})',
-        children: [
-          if (d.pendingOrders.isEmpty) _empty('None'),
-          for (final o in d.pendingOrders)
-            _row('${o.side} ${o.symbol}', 'executes ${o.executeOn}'),
-        ]),
-    _Card(title: 'Open positions (${d.openPositions.length})', children: [
-      if (d.openPositions.isEmpty) _empty('None'),
-      for (final p in d.openPositions)
-        _row('${p.symbol} ×${p.quantity} @ ${p.entryPrice.toStringAsFixed(2)}',
-            '${money(p.unrealizedPnl)} (${p.unrealizedPct.toStringAsFixed(2)}%) · ${p.sessionsHeld} sessions',
-            color: tone(p.unrealizedPnl)),
-    ]),
-    _Card(title: 'Exit candidates (${d.exitCandidates.length})', children: [
-      if (d.exitCandidates.isEmpty) _empty('None'),
-      for (final p in d.exitCandidates)
-        _row(p.symbol, '${p.exitReason} · exits ${p.exitOn}',
-            color: PkTheme.orange),
-    ]),
-    _Card(title: 'Trade history (${d.closedTrades.length})', children: [
-      if (d.closedTrades.isEmpty) _empty('No closed trades'),
-      for (final t in d.closedTrades.take(30))
-        _row('${t.symbol} ${t.entryDate} → ${t.exitDate}',
-            '${money(t.realizedPnl)} · ${t.exitReason}',
-            color: tone(t.realizedPnl)),
-    ]),
-  ];
-}
-
-Widget _kv(String k, String v, Color c) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Row(children: [
-        Expanded(child: Text(k, style: const TextStyle(color: PkTheme.muted))),
-        Text(v, style: TextStyle(color: c, fontWeight: FontWeight.w600)),
-      ]),
-    );
-
-Widget _row(String a, String b, {Color color = PkTheme.muted}) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Expanded(
-            flex: 5,
-            child: Text(a,
-                style: const TextStyle(color: PkTheme.text, fontSize: 13))),
-        Expanded(
-            flex: 6,
-            child: Text(b,
-                textAlign: TextAlign.right,
-                style: TextStyle(color: color, fontSize: 12))),
-      ]),
-    );
-
-Widget _empty(String t) =>
-    Text(t, style: const TextStyle(color: PkTheme.muted, fontSize: 12));
-
-class _Card extends StatelessWidget {
-  const _Card({required this.title, required this.children});
-  final String title;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: Material(
-          color: PkTheme.panel,
-          shape: RoundedRectangleBorder(
-            side: const BorderSide(color: PkTheme.border),
-            borderRadius: BorderRadius.circular(PkTheme.radius),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(PkTheme.cardPad),
-            child:
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(title,
-                  style: const TextStyle(
-                      color: PkTheme.blue, fontWeight: FontWeight.w600)),
-              const SizedBox(height: 6),
-              ...children,
-            ]),
-          ),
-        ),
-      );
 }
 
 class _Banner extends StatelessWidget {

@@ -9,6 +9,8 @@ import '../../models/mark_provenance.dart';
 import '../../models/paper_position.dart';
 import '../../services/polling/live_trader_repository.dart';
 import '../../services/polling/monitor_repository.dart';
+import '../../core/strategy/strategy_providers.dart';
+import '../../widgets/portfolio_pnl_section.dart';
 
 class PnlScreen extends ConsumerWidget {
   const PnlScreen({super.key});
@@ -43,12 +45,19 @@ class PnlScreen extends ConsumerWidget {
     }
 
     return RefreshIndicator(
-      onRefresh: () => ref.read(liveTerminalProvider.notifier).refreshNow(),
+      onRefresh: () {
+        refreshStrategyData(ref.read(strategyRefreshTickProvider.notifier), force: true);
+        return ref.read(liveTerminalProvider.notifier).refreshNow();
+      },
       child: ListView(
         padding: screenListPadding(context, top: PkTheme.screenPad, left: PkTheme.screenPad, right: PkTheme.screenPad),
         physics: const AlwaysScrollableScrollPhysics(),
         children: [
-        const Text('LIVE P&L', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: PkTheme.muted, letterSpacing: 1.2)),
+        const Text('PORTFOLIO P&L · ALL STRATEGIES', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: PkTheme.muted, letterSpacing: 1.2)),
+        const SizedBox(height: 8),
+        const PortfolioPnlSection(),
+        const SizedBox(height: 12),
+        const Text('LIVE P&L · INTRADAY', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: PkTheme.muted, letterSpacing: 1.2)),
         const SizedBox(height: 8),
         _Pair(
           _PnlCell('Unrealized ΣR', _money(pnl?.unrealizedSumR, pnl?.snapshotStatus, (n) => formatR(n))),

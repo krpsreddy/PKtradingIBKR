@@ -35,6 +35,10 @@ class _SwingScreenState extends ConsumerState<SwingScreen> with TickerProviderSt
     super.initState();
     _mainTabs = TabController(length: 4, vsync: this);
     _mainTabs.addListener(_onMainTabChanged);
+    // Also load when mounted while the Swing tab is already visible (legacy toggle).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _loadWhenActiveAndReady();
+    });
   }
 
   bool get _isSwingShellTab =>

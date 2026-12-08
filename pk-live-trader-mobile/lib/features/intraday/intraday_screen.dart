@@ -13,6 +13,7 @@ import '../../widgets/dominant_hero_card.dart';
 import '../../widgets/execution_control_toggles.dart';
 import '../../widgets/opportunity_row.dart';
 import '../../widgets/status_bar.dart';
+import '../../widgets/strategy_banner.dart';
 
 /// 5m autonomous intraday intelligence — single source for rankings + hero runtime card.
 class IntradayScreen extends ConsumerWidget {
@@ -50,6 +51,7 @@ class IntradayScreen extends ConsumerWidget {
         children: [
           const TerminalStatusBar(),
           const ConnectionBanner(),
+          const IntradayStrategyBanner(),
           const ExecutionControlToggles(),
           const SizedBox(height: 8),
           DominantHeroCard(view: focus),
