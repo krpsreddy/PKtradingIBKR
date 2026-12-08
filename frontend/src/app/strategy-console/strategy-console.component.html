@@ -1,0 +1,115 @@
+<div class="exec-console">
+  <header class="console-header">
+    <div>
+      <h1>Strategy</h1>
+      <span class="sub">Choose the active algorithm. Daily strategies run in the simulator only.</span>
+    </div>
+    <a class="back" routerLink="/">← Home</a>
+  </header>
+
+  @if (error) { <div class="banner neg">{{ error }}</div> }
+
+  @if (catalog) {
+    <section class="panel">
+      <h2>Active strategy</h2>
+      <div class="active-line">
+        <strong>{{ active?.name ?? catalog.activeStrategyId }}</strong>
+        <span class="chip">{{ active?.timeframe }}</span>
+        <span class="sub">{{ active?.category }}</span>
+      </div>
+      <table class="tbl">
+        <tr><th>Strategy</th><th>Timeframe</th><th>Execution</th><th></th></tr>
+        @for (s of catalog.strategies; track s.id) {
+          <tr [ngClass]="{ sel: s.id === viewing }">
+            <td><a href="" (click)="load(s.id); $event.preventDefault()">{{ s.id }}</a></td>
+            <td>{{ s.timeframe }}</td>
+            <td class="sub">{{ s.executionSemantics }}</td>
+            <td>
+              @if (s.id === catalog.activeStrategyId) { <span class="chip pos">ACTIVE</span> }
+              @else { <button [disabled]="busy" (click)="activate(s.id)">Activate</button> }
+            </td>
+          </tr>
+        }
+      </table>
+    </section>
+  }
+
+  @if (dash?.note) {
+    <section class="panel"><h2>{{ dash.strategy?.id }} · {{ dash.timeframe }}</h2><p class="sub">{{ dash.note }}</p></section>
+  } @else if (dash) {
+    <section class="panel">
+      <h2>{{ dash.strategy?.id }} · {{ dash.timeframe }} · {{ dash.executionMode }}</h2>
+      <p [ngClass]="dash.active ? 'pos' : 'warn'">{{ dash.active ? 'Active: new entries allowed' : 'Not active: exits only' }}</p>
+      <p class="sub">Last session {{ dash.lastSignalSession ?? '-' }} · {{ dash.runState?.lastStatus }} · {{ dash.runState?.benchmarkStatus }}</p>
+      <p class="sub">{{ dash.runState?.lastMessage }}</p>
+    </section>
+
+    <div class="grid">
+      <section class="panel">
+        <h2>P&amp;L and performance</h2>
+        <div class="kv"><span>Realized</span><b [ngClass]="tone(dash.performance.realizedPnl)">{{ dash.performance.realizedPnl | number: '1.2-2' }}</b></div>
+        <div class="kv"><span>Unrealized</span><b [ngClass]="tone(dash.performance.unrealizedPnl)">{{ dash.performance.unrealizedPnl | number: '1.2-2' }}</b></div>
+        <div class="kv"><span>Equity</span><b>{{ dash.performance.equity | number: '1.2-2' }} ({{ dash.performance.returnPct | number: '1.2-2' }}%)</b></div>
+        <div class="kv"><span>Closed trades</span><b>{{ dash.performance.closedTrades }} · win {{ dash.performance.winRatePct | number: '1.0-0' }}%</b></div>
+        <div class="kv"><span>Profit factor</span><b>{{ dash.performance.profitFactor ?? 'n/a' }}</b></div>
+      </section>
+      <section class="panel">
+        <h2>Exposure</h2>
+        <div class="kv"><span>Open positions</span><b>{{ dash.exposure.openPositions }} / {{ dash.exposure.maxPositions }}</b></div>
+        <div class="kv"><span>Market value</span><b>{{ dash.exposure.grossMarketValue | number: '1.2-2' }}</b></div>
+        <div class="kv"><span>Exposure</span><b>{{ dash.exposure.exposurePct | number: '1.1-1' }}%</b></div>
+        <div class="kv"><span>Cash</span><b>{{ dash.exposure.cash | number: '1.2-2' }}</b></div>
+        <div class="kv"><span>Pending entries / exits</span><b>{{ dash.exposure.pendingEntries }} / {{ dash.exposure.pendingExits }}</b></div>
+      </section>
+    </div>
+
+    <section class="panel">
+      <h2>Signals ({{ dash.currentSignals.length }})</h2>
+      <table class="tbl">
+        <tr><th>Symbol</th><th>Type</th><th>Status</th><th>Reason</th><th>Close</th><th>RSI(2)</th></tr>
+        @for (s of dash.currentSignals; track s.id) {
+          <tr><td>{{ s.symbol }}</td><td>{{ s.signalType }}</td><td>{{ s.status }}</td><td>{{ s.reason }}</td><td>{{ s.closePrice | number: '1.2-2' }}</td><td>{{ s.rsi | number: '1.1-1' }}</td></tr>
+        } @empty { <tr><td colspan="6" class="sub">No signals on the last session</td></tr> }
+      </table>
+    </section>
+
+    <section class="panel">
+      <h2>Pending next-open orders ({{ dash.pendingOrders.length }})</h2>
+      <table class="tbl">
+        <tr><th>#</th><th>Side</th><th>Symbol</th><th>Signal</th><th>Executes</th></tr>
+        @for (o of dash.pendingOrders; track o.id) {
+          <tr><td>{{ o.id }}</td><td>{{ o.side }}</td><td>{{ o.symbol }}</td><td>{{ o.signalDate }}</td><td>{{ o.executeOn }}</td></tr>
+        } @empty { <tr><td colspan="5" class="sub">None</td></tr> }
+      </table>
+    </section>
+
+    <section class="panel">
+      <h2>Open positions ({{ dash.openPositions.length }})</h2>
+      <table class="tbl">
+        <tr><th>Symbol</th><th>Entry</th><th>Qty</th><th>Price</th><th>Last</th><th>Unrealized</th><th>Sessions</th><th>Exit</th></tr>
+        @for (p of dash.openPositions; track p.id) {
+          <tr><td>{{ p.symbol }}</td><td>{{ p.entryDate }}</td><td>{{ p.quantity }}</td><td>{{ p.entryPrice | number: '1.2-2' }}</td><td>{{ p.lastClose | number: '1.2-2' }}</td>
+            <td [ngClass]="tone(p.unrealizedPnl)">{{ p.unrealizedPnl | number: '1.2-2' }} ({{ p.unrealizedPct | number: '1.2-2' }}%)</td><td>{{ p.sessionsHeld }}</td>
+            <td>{{ p.exitCandidate ? p.exitReason + ' → ' + p.exitOn : '' }}</td></tr>
+        } @empty { <tr><td colspan="8" class="sub">None</td></tr> }
+      </table>
+    </section>
+
+    <section class="panel">
+      <h2>Exit candidates ({{ dash.exitCandidates.length }})</h2>
+      @for (p of dash.exitCandidates; track p.id) { <div class="kv"><span>{{ p.symbol }}</span><b class="warn">{{ p.exitReason }} · exits {{ p.exitOn }}</b></div> }
+      @empty { <p class="sub">None</p> }
+    </section>
+
+    <section class="panel">
+      <h2>Trade history ({{ dash.closedTrades.length }})</h2>
+      <table class="tbl">
+        <tr><th>Symbol</th><th>Entry</th><th>Exit</th><th>Qty</th><th>Entry px</th><th>Exit px</th><th>Reason</th><th>P&amp;L</th></tr>
+        @for (t of dash.closedTrades; track t.id) {
+          <tr><td>{{ t.symbol }}</td><td>{{ t.entryDate }}</td><td>{{ t.exitDate }}</td><td>{{ t.quantity }}</td><td>{{ t.entryPrice | number: '1.2-2' }}</td><td>{{ t.exitPrice | number: '1.2-2' }}</td><td>{{ t.exitReason }}</td>
+            <td [ngClass]="tone(t.realizedPnl)">{{ t.realizedPnl | number: '1.2-2' }} ({{ t.returnPct | number: '1.2-2' }}%)</td></tr>
+        } @empty { <tr><td colspan="8" class="sub">No closed trades</td></tr> }
+      </table>
+    </section>
+  }
+</div>

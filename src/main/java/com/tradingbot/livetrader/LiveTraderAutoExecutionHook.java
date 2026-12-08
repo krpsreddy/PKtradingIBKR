@@ -1,5 +1,7 @@
 package com.tradingbot.livetrader;
 
+
+import com.tradingbot.strategy.StrategySelectionService;
 import com.tradingbot.api.dto.PaperProbeRequest;
 import com.tradingbot.config.PaperExecutionProperties;
 import com.tradingbot.intelligence.situational.MarketHeartbeatService;
@@ -49,11 +51,16 @@ public class LiveTraderAutoExecutionHook {
     private final PaperExecutionPolicyService policyService;
     private final ManualExitCooldownService manualExitCooldownService;
     private final BrokerOrderGate brokerOrderGate;
+    private final StrategySelectionService strategySelectionService;
 
     private final Map<String, Instant> lastProbeBySymbol = new ConcurrentHashMap<>();
 
     public void maybeExecute(LiveTraderDtos.Tier1SnapshotDto tier1) {
         if (runtimeProfileService.isLiveRuntime()) return;
+        if (!strategySelectionService.isIntradayActive()) {
+            log.debug("Auto paper skipped: active strategy is {}", strategySelectionService.activeStrategyId());
+            return;
+        }
         if (!runtimeState.isAutoExecutionEnabled()) return;
         if (policyService.isSimulatedModeActive()) {
             log.debug("Auto paper blocked: simulation mode (IBKR paper required)");

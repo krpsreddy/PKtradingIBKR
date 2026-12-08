@@ -1,3 +1,4 @@
+import { StrategyConsoleComponent } from './strategy-console/strategy-console.component';
 import { Routes } from '@angular/router';
 import { DashboardComponent } from './dashboard/dashboard.component';
 import { SymbolsManagementComponent } from './symbols/symbols-management.component';
@@ -19,5 +20,6 @@ export const routes: Routes = [
   { path: 'execution-monitor', component: ExecutionMonitorComponent },
   { path: 'execution-console', component: ExecutionConsoleComponent },
   { path: 'exit-research', component: AutonomousExitResearchComponent },
-  { path: 'execution-review', component: ExecutionReviewComponent }
+  { path: 'execution-review', component: ExecutionReviewComponent },
+  { path: 'strategy', component: StrategyConsoleComponent }
 ];

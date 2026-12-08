@@ -1,0 +1,54 @@
+//@version=5
+// PKJ-025 = PKJ-001 baseline + SPY SMA50-rising bear filter (default), no stop. 10% of equity per trade.
+// Costs: 0.06% per side (0.04% commission + 0.02% slippage) as a PERCENT. Fixed tick slippage is NOT used: on split-adjusted sub-$1 history (e.g. NVDA pre-2016) 2 ticks is a huge % cost.
+// PKJ-001 paper-trading configuration — Daily RSI(2) mean reversion in an uptrend (long only).
+// Baseline rules unchanged: close > SMA200 and RSI(2) < 15 -> buy next open; exit next open when close > SMA5 or after 10 bars.
+// Recommended defaults (phase 2): bear filter = "SPY SMA50 rising" (SPY SMA50 > its value 10 days earlier, on the signal day).
+//   Chosen on development data only; holdout A (2005–2021) PF 1.64 vs 1.47 without it.
+// Optional ATR stop measured from the entry fill price (default OFF; phase 2 showed every stop lowered PF and did not cut the worst gap losses).
+//   Small difference vs Python: Pine places the stop after the entry bar closes, so a stop touch on the entry bar itself is not taken.
+// Use a DAILY chart with normal Candles (not Heikin Ashi). Mirrors phase2/pkj.py::pkj001(gate="spy50slope").
+strategy("PKR PKJ-025 Daily Swing (RSI2 + SPY filter)", overlay=true,
+     initial_capital=100000, default_qty_type=strategy.percent_of_equity, default_qty_value=10,
+     commission_type=strategy.commission.percent, commission_value=0.06, slippage=0,
+     pyramiding=0, process_orders_on_close=false)
+
+rsiLen   = input.int(2,    "RSI length")
+rsiLvl   = input.float(15, "Enter when RSI below")
+trendLen = input.int(200,  "Trend SMA length")
+exitLen  = input.int(5,    "Exit when close above SMA of")
+maxHold  = input.int(10,   "Max bars in trade")
+gateMode = input.string("SPY SMA50 rising", "Bear filter", options=["SPY SMA50 rising", "PKJ-003 (not SPY<falling SMA50)", "None"])
+gateSym  = input.symbol("AMEX:SPY", "Market symbol")
+stopAtr  = input.float(0.0, "Optional stop: x ATR(14) below entry (0 = off)")
+useWin   = input.bool(false, "Limit entries to date window")
+winStart = input.time(timestamp("2005-01-01 00:00 -0500"), "Window start (holdout A 2005-01-01 / dev 2021-12-08 / seen val 2025-07-01)")
+winEnd   = input.time(timestamp("2021-12-08 00:00 -0500"), "Window end (holdout A 2021-12-08 / dev 2025-07-01 / seen val 2099-01-01)")
+
+r2    = ta.rsi(close, rsiLen)
+sTr   = ta.sma(close, trendLen)
+sEx   = ta.sma(close, exitLen)
+atr14 = ta.atr(14)
+
+[gC, gS, gS10] = request.security(gateSym, "D", [close, ta.sma(close, 50), ta.sma(close, 50)[10]], lookahead=barmerge.lookahead_off)
+gateOK = gateMode == "None" ? true : gateMode == "SPY SMA50 rising" ? gS > gS10 : not (gC < gS and gS < gS10)
+inWin  = not useWin or (time >= winStart and time < winEnd)
+
+var float sigAtr = na
+flat    = strategy.position_size == 0
+longSig = flat and inWin and gateOK and close > sTr and r2 < rsiLvl
+if longSig
+    strategy.entry("PKJ1", strategy.long)
+    sigAtr := atr14
+
+if strategy.position_size > 0
+    if stopAtr > 0
+        strategy.exit("PKJ1_SL", "PKJ1", stop = strategy.position_avg_price - stopAtr * sigAtr)
+    barsIn = bar_index - strategy.opentrades.entry_bar_index(0) + 1
+    if close > sEx or barsIn >= maxHold
+        strategy.close("PKJ1", comment = close > sEx ? "close>SMA5" : "max hold")
+
+plot(sTr, "SMA200", color=color.gray)
+plot(sEx, "SMA5", color=color.orange)
+plotshape(longSig, "Signal", shape.triangleup, location.belowbar, color.green, size=size.tiny)
+bgcolor(gateOK ? na : color.new(color.red, 92), title="Bear filter blocks entries")
