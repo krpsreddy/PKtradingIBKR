@@ -6,8 +6,10 @@ import com.tradingbot.intelligence.live.HydrationControlsDto;
 import com.tradingbot.paper.PaperExecutionMode;
 import com.tradingbot.runtime.RuntimeExecutionSafetyGuard;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import jakarta.annotation.PostConstruct;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -20,13 +22,28 @@ public class LiveTraderRuntimeState {
     private final BearishAssistService bearishAssistService;
     private final RuntimeExecutionSafetyGuard runtimeSafetyGuard;
 
-    /** Fresh process starts off. Only PUT /api/live-trader/runtime/scanning turns this on. */
+    /** Fresh process starts off unless live-trader.scanning-on-startup=true. PUT /api/live-trader/runtime/scanning also turns it on. */
     private final AtomicBoolean scanningEnabled = new AtomicBoolean(false);
     private final AtomicBoolean telegramEnabled = new AtomicBoolean(false);
     private final AtomicBoolean autoExecutionEnabled = new AtomicBoolean(false);
     private final AtomicBoolean killSwitchActive = new AtomicBoolean(false);
     private final AtomicReference<PaperExecutionMode> executionMode =
             new AtomicReference<>(PaperExecutionMode.OFF);
+
+    /**
+     * Optional startup default for the scanner only (live-trader.scanning-on-startup, default false).
+     * It never touches execution mode, auto-execution, Telegram or the kill switch, which always start
+     * off/disabled. A set kill switch is not persisted, so it cannot be bypassed here.
+     */
+    @Value("${live-trader.scanning-on-startup:false}")
+    private boolean scanningOnStartup;
+
+    @PostConstruct
+    void applyScanningStartupDefault() {
+        if (scanningOnStartup) {
+            scanningEnabled.set(true);
+        }
+    }
 
     public boolean isScanningEnabled() {
         return scanningEnabled.get() && !killSwitchActive.get();
