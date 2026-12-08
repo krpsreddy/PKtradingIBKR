@@ -40,6 +40,7 @@ class _ShellScreenState extends ConsumerState<ShellScreen> {
         monitor.setRefreshInterval(null);
         live.refreshNow();
       case AppShellTab.swing:
+      case AppShellTab.strategy:
         live.setQuoteRefreshInterval(null);
         monitor.setRefreshInterval(null);
       case AppShellTab.positions:
