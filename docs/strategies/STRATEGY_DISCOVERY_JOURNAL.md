@@ -846,6 +846,31 @@ Each rejected entry uses the same 10 fields, plus "Reason rejected" and "Don't r
 - **Reason rejected:** break-even on validation, 2/6 symbols profitable.
 - **Don't repeat:** HA colour-change swing entries.
 
+### PKJ-025 simulator reconciliation and fixes (2026-12-08)
+
+**Reconciliation (PF 1.14 explained).** The app simulator's 136 trades were rebuilt independently from the same candles and matched exactly ($4,718.60). PF 1.14 is real for that symbol mix and period, not a bug.
+
+| Reason the simulator PF is below TradingView | Impact |
+|---|---|
+| Different symbols and dates | Main reason. The 5 TradingView symbols made PF 2.09 in the simulator; the other 30 made 0.99 (INTC, APLD, IREN, QCOM, RKLB biggest losers; June and October lost money). |
+| Unadjusted splits | CRWD (4:1), KLAC (10:1), MNST (2:1) pre-split rows were never back-adjusted, so those names barely traded. |
+| Stale data | 95-96 of 136 symbols have no candles after 2026-05-29 and were silently skipped. |
+| Costs | Small: PF 1.144 with simulator costs vs 1.138 with Pine costs. |
+| Same-morning sizing look-ahead | Minor: 17 trades off by 1-2 shares ($38). |
+
+**SPY filter.** Data, config and code verified. SPY SMA50 has been below its value 10 sessions earlier on every session since 2026-10-26, so entries are correctly blocked (last pass 2026-10-23; 12-07 SMA50 752.89 vs 760.18).
+
+**Fixes (branch fix/pkj025-reconciliation, merged into feature/pkj025-daily-swing).**
+- Split fixes in `daily_candle` (753 rows, backed up, scripted rollback): CRWD 4:1, KLAC 10:1, MNST 2:1. Split scan after fix: no unadjusted splits; HON (about 0.9535x vs reference, suspected spin-off adjustment) and CBRS (1 day) left unchanged pending verification.
+- Result after the split fixes: **138 trades, $7,373.34, PF 1.221**, matching the independent reference exactly (+4 CRWD trades; AMD 08-25 and ASTS 06-08 drop out).
+- Sizing fix: `fillBuy` sizes from entry-time information only (qty = floor(10% equity / fill price)); no same-morning close look-ahead.
+- Benchmark logging: per-session SPY filter status (`strategy_benchmark_session`) and eligible setups blocked by the filter (`strategy_blocked_setup`); read-only `GET /api/strategies/PKJ-025/benchmark-history` and `/blocked-setups`. 131 session rows (102 pass / 29 fail), 83 blocked setups.
+- Unchanged: SPY SMA50-rising filter, entry/exit rules, costs (0.04% + $0.02/share), 10 positions, 10% sizing.
+
+**Universe proposal (summary).** Rule-based candidate universes were compared without picking by backtest. The current 41-symbol universe (U0) is hindsight-selected, had the worst drawdown (36.4%) and lost money in 2007-2014 (PF 0.81). **U3, 14 index and sector ETFs excluding XLE** (SPY, QQQ, IWM, DIA, XLK, XLF, XLV, XLY, XLP, XLI, XLB, XLU, XLRE, XLC), had PF 1.35, max drawdown 12.5% and stable sub-periods (1.31 / 1.36 / 1.41), and is nearly survivorship-free. PK adopted U3 for independent validation and paper trading (decision t168u); the sector-capped S&P 100 is the backup. **Pending:** 12 ETFs being hydrated and the full backtest re-run; U3 is not enabled until validation results are reported. HON excluded until its adjustment is verified.
+
+**Status:** Validated research config; simulator reconciled; universe validation pending.
+
 ---
 
 ## Changelog
@@ -858,3 +883,4 @@ Each rejected entry uses the same 10 fields, plus "Reason rejected" and "Don't r
 | 2026-12-08 | TradingView checks (phase 2 Pine) added. PKJ-025 → Validated (Python holdouts + TradingView normal candles); recommended paper-trading config; not yet paper traded. PKJ-026 → Passed screening (Python); TV single-chart check inconclusive; needs portfolio-level paper test. |
 | 2026-12-08 | Phase 3: added PKJ-034 to PKJ-041 (complements to PKJ-025). R1, T2, T1 and R2 passed Python holdouts; O1 and S1 watch; H2 and M1/P1/P2/P3/V1/H1 rejected. PKJ-001/002/025 unchanged. |
 | 2026-12-08 | PKJ-025: recorded the fixed 2-tick slippage error in Pine v1 (invalid full-history NVDA PF 0.071) and its correction to percent costs (0.06% per side, slippage 0) in `PKR_PKJ025_Daily_Swing.pine` v2. Added corrected TradingView full-history results: NVDA 243 trades PF 1.291; SPY 344 trades PF 2.097. Other research Pine files left unchanged for now. Status unchanged. |
+| 2026-12-08 | PKJ-025: simulator reconciliation (PF 1.14 explained), CRWD/KLAC/MNST split fixes (138 trades, PF 1.221), entry-time sizing fix, benchmark session and blocked-setup logging, universe proposal (U3 ETFs adopted for validation, pending). |
