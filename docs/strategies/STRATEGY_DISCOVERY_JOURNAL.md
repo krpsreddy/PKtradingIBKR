@@ -871,6 +871,23 @@ Each rejected entry uses the same 10 fields, plus "Reason rejected" and "Don't r
 
 **Status:** Validated research config; simulator reconciled; universe validation pending.
 
+### PKJ-025 simulator replay and U3 universe switch (2026-12-08)
+
+**Approved by PK 2026-12-08 12:27 ET.** Simulator only; no IBKR connection, no orders. Code is unchanged; only the universe config changed.
+
+| Run (simulator, 2026-06-01..2026-12-07, 132 sessions) | Trades | PF | Realized P&L | Note |
+|---|---|---|---|---|
+| Before (pre split fix) | 136 | 1.14 | $4,718.60 | kept as snapshot `pkj025_snap_136_presplitfix` |
+| Original universe, as of the reference data (IWM inert) | **138** | **1.22** | **$7,373.34** | equals the independent reference exactly (0 trade differences); snapshot `pkj025_snap_138_orig` |
+| Original universe with today's data | 141 | 1.20 | $6,598.17 | IWM now has candles (ETF load), adding 8 IWM trades that take slots; snapshot `pkj025_snap_141_orig_currentdata` |
+| **U3, 14 ETFs, XLE excluded (now active)** | **81** | **1.17** | **$744.22** | max closed-trade drawdown 2.39%; equals the independent engine (81/81, $744.20, PF 1.169) |
+
+- **Idempotence:** repeating the same replay is rejected ("must start after the last evaluated session"). A full reset and re-run gave identical row checksums. No duplicate signal or order keys, and no duplicate positions.
+- **Compared with the GB-61 U3 backtest (2007-2026: 2,413 trades, PF 1.35, max DD 12.5%; 2026 alone: 149 trades, PF 1.25):** the simulator window is only Jun-Dec 2026, and SPY's SMA50 has been falling since 2026-10-26, which blocks entries. A low PF over 5 months is within range; this is not a new validation.
+- **ETF data:** 69,885 rows tagged YF-GB61 were kept as-is. Checks all pass: metadata intact, no duplicates, no missing sessions, split-date continuity and IBKR/YF seams consistent, no bad OHLC rows.
+- **Config:** `strategy.pkj025.universe` changed from empty (auto: all symbols with at least 210 candles, minus 40 energy names) to SPY, QQQ, IWM, DIA, XLK, XLF, XLV, XLY, XLP, XLI, XLB, XLU, XLRE, XLC. It is set in the simulator start script `run-sim.ps1`. The SPY SMA50-rising filter, entry/exit rules, 10% sizing, 10 positions and costs are unchanged.
+- **Status:** U3 is live in the simulator (paper only). Next: walk-forward and paper observation; no new research.
+
 ---
 
 ## Changelog
@@ -884,3 +901,4 @@ Each rejected entry uses the same 10 fields, plus "Reason rejected" and "Don't r
 | 2026-12-08 | Phase 3: added PKJ-034 to PKJ-041 (complements to PKJ-025). R1, T2, T1 and R2 passed Python holdouts; O1 and S1 watch; H2 and M1/P1/P2/P3/V1/H1 rejected. PKJ-001/002/025 unchanged. |
 | 2026-12-08 | PKJ-025: recorded the fixed 2-tick slippage error in Pine v1 (invalid full-history NVDA PF 0.071) and its correction to percent costs (0.06% per side, slippage 0) in `PKR_PKJ025_Daily_Swing.pine` v2. Added corrected TradingView full-history results: NVDA 243 trades PF 1.291; SPY 344 trades PF 2.097. Other research Pine files left unchanged for now. Status unchanged. |
 | 2026-12-08 | PKJ-025: simulator reconciliation (PF 1.14 explained), CRWD/KLAC/MNST split fixes (138 trades, PF 1.221), entry-time sizing fix, benchmark session and blocked-setup logging, universe proposal (U3 ETFs adopted for validation, pending). |
+| 2026-12-08 | PKJ-025: simulator replay reproduced 138 trades / PF 1.22 / $7,373.34 (original universe, reference data); switched the simulator to U3 (14 ETFs ex-XLE): 81 trades, PF 1.17, $744.22 for Jun-Dec 2026; snapshots kept. |
