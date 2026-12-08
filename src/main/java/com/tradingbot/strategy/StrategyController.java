@@ -109,4 +109,26 @@ public class StrategyController {
         }
         return ResponseEntity.ok(pkj025.evidence());
     }
+
+    /** Read-only per-session SPY benchmark filter history (status, SMA values, pass/fail, blocked setups). */
+    @GetMapping("/{id}/benchmark-history")
+    public ResponseEntity<Object> benchmarkHistory(@PathVariable("id") String id,
+                                                   @RequestParam(value = "from", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                                                   @RequestParam(value = "to", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        if (!StrategyIds.PKJ_025.equals(id)) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Benchmark history is only available for PKJ-025"));
+        }
+        return ResponseEntity.ok(pkj025.benchmarkHistory(from, to));
+    }
+
+    /** Read-only list of eligible setups blocked by the benchmark filter. */
+    @GetMapping("/{id}/blocked-setups")
+    public ResponseEntity<Object> blockedSetups(@PathVariable("id") String id,
+                                                @RequestParam(value = "from", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                                                @RequestParam(value = "to", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        if (!StrategyIds.PKJ_025.equals(id)) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Blocked setups are only available for PKJ-025"));
+        }
+        return ResponseEntity.ok(pkj025.blockedSetups(from, to));
+    }
 }
