@@ -6,6 +6,17 @@
 > Say **"prepare session handoff"** in Cursor to refresh the handoff doc.
 
 **Last updated:** 2026-05-25 · **Latest phase:** 212
+> **UPDATE 2026-12-08 (added by Grok Bot; verified information only).** Everything below this block dates from 2026-05-25 (phase 212) and has NOT been re-verified; where it disagrees with this block, this block wins until reviewed. Full details: `docs/PK_TRADING_HANDOFF.md` and `docs/knowledge-base/` (draft, not yet approved).
+>
+> | Topic | Verified status (source: `docs/PK_TRADING_HANDOFF.md`, git log) |
+> |---|---|
+> | Working branch | `feature/pkj025-daily-swing`, head `6aba699` (= origin). No merge into `main` or `develop`. |
+> | Stack | Spring Boot 3.3.5, Java 21, backend :8180, Angular :4300, PostgreSQL 16 database `trading_signals`, Hibernate ddl-auto=update (no Flyway). |
+> | Strategy | PKJ-025 daily swing integrated as a **simulator only** (simulated fills, no broker route). One active strategy at a time (`strategy_selection`). Research verdict: FAILED the point-in-time S&P 100 validation (journal PKJ-048). |
+> | Execution | Paper/auto execution, kill switch, Telegram forced OFF at every backend start. No live orders. `develop` head `55dea45` "Fail closed before every broker order". |
+> | Tests | 402 backend tests, 3 known failures (all in `com.tradingbot.swing.daily.trend`, they predate this work). Flutter: 91 tests passed at `9bb6e90`; at `da5e6b4` REQUIRES VERIFICATION. |
+> | Open issue | Scanning OFF after a restart: fix `0592ef7` verified on 3 restarts, but the owner keeps the item OPEN. |
+> | Outdated in this file | "Latest phase 212", "portfolio orchestration (max 1 position)", `NanoScannerScheduler`, `frontend/` module list. Phases 222-241 and the PKJ-025 work are not described below. |
 
 ---
 

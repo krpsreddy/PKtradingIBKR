@@ -48,6 +48,13 @@ Rules for this journal:
 | PKJ-031 | Capitulation volume spike + reclaim (N5) | Volume reversal | 1D | Rejected | dev only 0.19–0.73 | dev 1–18 | 2026-12-08 |
 | PKJ-032 | PKJ-001 with an initial ATR stop (2–5×) | Risk overlay | 1D | Rejected as default (optional input only) | A 1.28–1.42 vs 1.47 | – | 2026-12-08 |
 | PKJ-033 | Other bear filters for PKJ-001 (SPY>SMA200, SPY>SMA200 & SMA50>SMA200, VIX<30, breadth ≥40%, stock 52-week drawdown ≤30%, not-bear regime) | Regime filter | 1D | Rejected on dev (no PF gain or too many trades removed) | dev 1.46–1.55 vs 1.55 | – | 2026-12-08 |
+| PKJ-042 | R1 sector rotation vs simple SPY 200-day trend (and with PKJ-025) | Trend/rotation sleeves for idle PKJ-025 capital | monthly | Research candidates; simple SPY trend preferred | FULL 2001-2026 CAGR R1 8.2 / SPYT 8.1 / SPY 8.7%; max DD 22.2 / 25.9 / 55.2% | 240 (R1) / 17 (SPYT) | 2026-12-08 |
+| PKJ-043 | Momentum breakout: MB2 Donchian 100/50 and MB1 6-month-high + SPY filter | Trend / momentum breakout | 1D | MB2 PROMISING; MB1 EXPERIMENTAL | MB2 OOS 15.6% / max DD 32.4% / PF 2.34; MB1 OOS PF 1.56 | 258 (MB2) / 633 (MB1) | 2026-12-08 |
+| PKJ-044 | Mean reversion: MR2 RSI(14) < 30 in uptrend and MR1 Bollinger lower band | Mean reversion | 1D | EXPERIMENTAL (both; duplicates PKJ-025) | MR2 OOS PF 1.69; MR1 OOS PF 1.30 | 632 (MR2) / 1,837 (MR1) | 2026-12-08 |
+| PKJ-045 | Bearish / short: SH1 bear-market breakdown short and SH2 SPY trend short | Short side | 1D | REJECTED (both) | SH1 OOS PF 0.66; SH2 OOS PF 0.11 | 507 (SH1) / 15 (SH2) | 2026-12-08 |
+| PKJ-046 | Volatility expansion: VE2 range-expansion breakout and VE1 Bollinger squeeze breakout | Volatility contraction / expansion breakout | 1D | EXPERIMENTAL (both) | VE2 OOS 10.9% / max DD 20.9% / PF 1.31 | 1,977 (VE2) | 2026-12-08 |
+| PKJ-047 | MB2 Donchian 100/50 (PKJ-043) on the PIT S&P 100 | Momentum breakout validation | 1D | FAIL (C1, C2, C3, C4) | 5y CAGR 2.66% / max DD 25.8% / PF 1.14 vs SPY 11.17% | 136 (5y) / 83 (3y) | 2026-12-08 |
+| PKJ-048 | PKJ-025 and SPY Trend A rerun under the same S&P 100 conditions | Rerun of existing strategies, rules unchanged | 1D | both FAIL | 5y CAGR PKJ-025 3.91% / SPY Trend A 8.43% vs SPY 11.17% | 1,905 (PKJ-025, 5y) | 2026-12-08 |
 
 \* Holdout A uses the 17-symbol universe picked in 2026, which inflates trend and momentum results (survivorship). Holdout B is the fairer test.
 
@@ -443,6 +450,46 @@ Common to all entries:
 9. **Pine:** phase3/pine/PKR_R1_Sector_Rotation.pine. A single chart is partial; run all 9 sectors and sum.
 10. **Status:** Passed holdouts (Python). Strongest ETF candidate; small dev sample. Not yet TV/paper tested.
 
+
+#### Update 2026-12-08 (phase 4 independent validation). Added during knowledge-base reconciliation, 8 December 2026.
+*Method note:* research-only, machine-specific. Scripts/outputs: F:\pk-pine-research\phase4\ (lib4.py, r1.py, r1b.py, r2.py, r1_report.txt, r2_report.txt, nasdaq_alt.csv).
+- Reused: F:\pk-research\overnight\panel.npz (Yahoo adjusted OHLCV incl. delisted names, PIT S&P 500 membership matrix) + o_lib. phase2 p2lib.py is not on this laptop, so the portfolio sim was re-implemented (lib4.run); baseline reproduces phase 3 (A PF 2.00 vs 1.92 reported).
+- No lookahead: signal at close of last trading day, fill at next open; membership as of signal day. No IBKR, no PKJ-025/universe/intraday changes.
+- Sim: full capital in N equal slots (not the 10%-per-position portfolio view of phase 3), per-side cost 0.06% (ETFs) / 0.08–0.17% tiered (stocks).
+
+##### Baseline by period (0.06%/side)
+| Period | PF | CAGR | MDD | trades | win | expectancy |
+|---|---|---|---|---|---|---|
+| **2001–2004 untouched** (never used for R1) | 5.10 | 8.5% | 7.2% | 18 | 78% | +3.84% |
+| A 2005–2021-12 | 2.00 | 8.5% | 22.2% | 176 | 61% | +1.77% |
+| dev 2021-12–2025-06 | 2.02 | 7.0% | 14.2% | 31 | 39% | +1.85% |
+| seen 2025-07– | 1.50 | 6.9% | 15.1% | 15 | 33% | +1.31% |
+| FULL 2001– | 1.96 | 8.2% | 22.2% | 240 | 58% | +1.90% |
+Benchmarks FULL: SPY buy&hold 8.8% / MDD 55.2%; EW 9 sectors 9.5% / 52.5%. 2001–2004: SPY 0.0% / MDD 42.0%.
+##### Sensitivity (FULL 2001–, 30 cells: lookback 21/42/63/126/252d × top 1/2/3 × SMA 150/200)
+- PF>1 in 30/30 cells (min 1.28, median 1.90, max 2.87). Untouched 2001–2004: PF>1 in 28/30 (the 2 failures are 21d and 42d lookback, top-1, SMA150, PF 0.99 and 0.94; small n 14–19).
+- Lookbacks 2m (42d) is the weakest (PF 1.28–1.92); 3m/6m/12m all 1.67–2.87. Top-2 vs top-3 similar; top-1 noisier. SMA150 vs 200: similar PF, SMA150 has higher MDD in 2001–04.
+- Full grid is in r1_report.txt section 2.
+##### Rebalance day (signal on nth trading day, n=1..21 + last)
+FULL PF 1.60–2.19, CAGR 5.5–9.0%, MDD 20.4–37.4%. Timing luck matters: the "last day" choice has the second-lowest MDD (22.2%) of the 12 offsets tested (median ~28%). The untouched-period PF swings 1.29–5.10.
+##### Costs (per side)
+0% PF 2.06 / CAGR 8.8% · 0.06% 1.96 / 8.2% · 0.10% 1.90 / 7.8% · 0.20% 1.75 / 6.9% · 0.30% 1.62 / 5.9% · 0.50% 1.39 / 4.0% (MDD 21→30%). ~9 round trips/year. Survives 0.5%/side.
+##### Walk-forward (annual re-pick of best 5y Sharpe among 30 cells, OOS 2006–2026)
+OOS: PF 1.87 (n 191), CAGR 7.6%, MDD 25.8%, Sharpe 0.56 vs fixed 63/2/200: 8.3% / 22.2% / 0.62. Picking parameters adds nothing; the fixed cell is as good as the walk-forward choice.
+##### Alternate data (Nasdaq.com historical API, price-only, 2017-11→2026-11)
+Daily returns within 0.3 pt of Yahoo on 98.7% of ETF-days (1 pt: 99.9%). Same monthly top-2 set in 103/109 months, same SPY-filter decision 108/109. Nasdaq PF 2.05 / CAGR 9.5% / MDD 21.3% vs Yahoo PF 1.89 / 8.8% / 21.1%. Data source is not the driver. (Stooq was blocked by a bot check; not circumvented.)
+##### Decomposition (important)
+| Period | R1 CAGR / MDD | SPY>SMA200 timing only | EW 9 sectors + same filter |
+|---|---|---|---|
+| 2001–2004 | 8.5% / 7.2% | 6.4% / 7.5% | 7.9% / 6.1% |
+| 2005–2021 | 8.5% / 22.2% | 9.9% / 22.9% | 9.7% / 23.9% |
+| dev | 7.0% / 14.2% | 2.6% / 25.9% | 1.8% / 20.1% |
+| seen | 6.9% / 15.1% | 5.8% / 11.5% | 12.0% / 7.2% |
+| FULL | 8.2% / 22.2% | 8.1% / 25.9% | 8.4% / 23.9% |
+##### Verdict R1
+Robust and not data/parameter/cost-fragile (positive in the untouched 2001–04 holdout, 30/30 grid cells, walk-forward, an alternate source). But the edge is the SPY>SMA200 filter, not the sector pick: FULL CAGR 8.2% vs 8.1% SPY-timing-only vs 8.4% equal-weight sectors with the filter. It beats SPY buy&hold only on drawdown (22% vs 55%), not on CAGR. Status: Passed independent validation as a defensive trend-filter sleeve; NOT shown to have rotation alpha. Pine/TV and paper tests still pending.
+Caveats: trade counts are small in sub-periods (dev 31, seen 15); MDD of 22% is at full capital in 2 slots (phase-3 10% sizing gives a smaller portfolio effect).
+
 ### PKJ-035 — T2 Dual momentum (SPY/QQQ/IWM/EFA → IEF) — Passed holdouts (Python); not yet TV/paper tested
 1. **Name and category:** T2, relative + absolute momentum (Antonacci style).
 2. **Entry and exit rules:** month-end, rank SPY/QQQ/IWM/EFA by 126-day return. Hold the top 2 whose return beats SHY's. If none beats SHY, hold IEF.
@@ -458,6 +505,10 @@ Common to all entries:
 8. **Conditions:** corr 0.40. Portfolio CAGR 5.6%, MDD 7.5% (no increase), Sharpe 0.94. It moves to bonds in bears, though 2022 hurt the bond fallback.
 9. **Pine:** phase3/pine/PKR_T2_Dual_Momentum.pine. A single chart is partial; run SPY, QQQ, IWM, EFA and IEF and sum.
 10. **Status:** Passed holdouts (Python). Very small dev sample (16 trades). Not yet TV/paper tested.
+
+
+#### Update 2026-12-08 (phase 4 independent validation). Added during knowledge-base reconciliation, 8 December 2026.
+Experimental. Not re-tested (16 dev trades, tiny sample). Keep as experimental; no work this round.
 
 ### PKJ-036 — T1 Time-series momentum, 6-month (per ETF) — Passed holdouts (Python); not yet TV/paper tested
 1. **Name and category:** T1, trend following (TSMOM).
@@ -490,6 +541,29 @@ Common to all entries:
 8. **Conditions:** corr 0.42. Portfolio CAGR 9.6%, MDD 14.7%, Sharpe 1.12 (highest), with double the drawdown.
 9. **Pine:** phase3/pine/PKR_R2_Stock_RS_Rotation_Monthly.pine. Not meaningful on a single chart.
 10. **Status:** Passed, with a survivorship caveat. Overlaps PKJ-026 (same idea, monthly + filter); treat it as a PKJ-026 variant, not a new edge.
+
+
+#### Update 2026-12-08 (phase 4 independent validation). Added during knowledge-base reconciliation, 8 December 2026.
+Data: point-in-time S&P 500 membership (sp500_ticker_start_end.csv, 1,262 membership episodes) + Yahoo prices for 703 ever-members, of which 203 are delisted/removed names WITH prices. Delisted names are exited at their last close.
+##### Coverage gap (index members on the signal day with a price)
+2001 49% · 2005 55% · 2010 66% · 2016 78% · 2019 86% · 2022 93% · 2026 99%. Averages: 2001–09 55%, 2010–17 72%, 2018–26 91%, full 73%. About 27% of historical index member-slots have NO price data (mostly bankruptcies/acquisitions) and no free source was found for them (Yahoo has none; Stooq blocked). Index membership for them is known; only prices are missing.
+##### Survivor-only vs point-in-time
+| Universe | Period | PF | CAGR | MDD | trades |
+|---|---|---|---|---|---|
+| Survivors only (today's 500) | FULL 2001– | 2.52 | 42.7% | 50.6% | 564 |
+| **Point-in-time (priced members)** | FULL 2001– | **1.50** | **11.4%** | **52.6%** | 614 |
+| PIT | 2001–2009 | 1.88 | 13.1% | 33.5% | 138 |
+| PIT | 2010–2017 | 1.62 | 11.6% | 51.2% | 227 |
+| PIT | 2018–2026 (91% coverage, cleanest) | 1.42 | 9.6% | 52.6% | 249 |
+| SPY buy&hold | 2001–09 / 2010–17 / 2018–26 | | 0.2% / 13.6% / 13.5% | 55.2 / 18.6 / 33.7% | |
+| SPY>SMA200 timing only | FULL | | 8.1% | 25.9% | |
+Survivorship alone inflated CAGR from 11.4% to 42.7% and PF from 1.50 to 2.52. Original R2 numbers (phase 3: holdout A PF 7.07 on U17, B 1.64, portfolio CAGR 9.6% MDD 14.7% at 10% sizing) are not reproducible on the PIT universe; U17 list was not re-created.
+Grid FULL PF PIT vs survivors: 126/3 1.65 vs 3.06; 126/5 1.50 vs 2.52; 252/3 1.54 vs 3.06; 252/5 1.41 vs 2.92; 63/5 1.68 vs 3.13. PIT without SPY filter: PF 1.97, CAGR 12.3%, MDD 72.3%. 19% of PIT trades are in names no longer in the index.
+##### Bound for the 27% missing-price members (stress, not a measurement)
+If a missing member, when it would be held, returns a flat 0% a month: FULL CAGR 9.0%; −3% a month: 1.3%; −6% a month: −5.8%. If missing names behaved like included ones: 11.4%. The true figure is unknown. Bias is in the direction of overstating (momentum picks of failing/acquired names are absent).
+##### Verdict R2
+Fail as a standalone sleeve. Survivor bias explains most of the earlier result. On the PIT universe PF is 1.4–1.9 but CAGR (11.4% full; 11.6% and 9.6% in 2010+) is below SPY buy&hold in 2010+ (13.6%, 13.5%), with a 50%+ drawdown, and the residual bias is still upward. The 2001–09 gain is mostly the SPY filter (timing-only 7.9%). Do not add to the app. Keep only as a PKJ-026 comparison reference.
+Recommended next: (1) R1: run the 9 sectors in TradingView, then paper-trade as a trend-filter sleeve; test replacing the sector pick with SPY/ETF holding to confirm simplicity. (2) R2: stop; only revisit with a vendor-grade delisted price source (e.g. Norgate/CRSP). (3) T2 stays experimental.
 
 ### PKJ-038 — O1 Weekly cross-sectional reversal (buy the 3 biggest 1-week losers above SMA200, hold 10 days) — Watch
 1. **Name and category:** O1, short-term reversal.
@@ -559,6 +633,21 @@ Common to all entries:
 9. **Pine:** none.
 10. **Status:** Rejected.
 - **Don't repeat:** price-pattern swing entries (inside/NR4, outside reversal, 3-down) on large caps after costs; a bond hedge as a bear sleeve without checking 2022-type inflation regimes. The 60m multi-timeframe trigger was not tested (no 60m history before 2024).
+
+
+### PKJ-042 — R1 sector rotation vs simple SPY 200-day trend (and with PKJ-025) — Research candidates; SPY trend preferred
+1. **Name and category:** comparison of R1 (PKJ-034) with "SPYT" (hold SPY while SPY > SMA200, else cash). Trend/rotation sleeves for idle PKJ-025 capital. Long only.
+2. **Exact rules:** both: signal at the close of the last trading day of the month; SPY close > SMA200 else cash; fill at the next open; exits at the next open. R1: rank the 9 SPDR sectors (XLB XLE XLF XLI XLK XLP XLU XLV XLY) by 63-trading-day return (journal PKJ-034 "3-month"), hold the top 2 equal weight (continuing names not rebalanced). SPYT: 100% SPY. No added filters, no tuning.
+3. **Data, costs, sizing:** Yahoo daily adjusted (splits + dividends), panel F:\pk-research\overnight\panel.npz; 0.06% per side; $1 start, full capital, no leverage. Benchmark: SPY buy&hold. Sim: F:\pk-pine-research\phase5_r1_vs_spy\ (lib5.py, phase5.py).
+4. **Periods:** untouched 2001-01 to 2004-12 (never used for R1); A 2005 to 2021-12-07 (A1 2005-12, A2 2013-21); dev 2021-12-08 to 2025-06-30; seen 2025-07 to 2026-11-27; FULL 2001-2026.
+5. **Results FULL 2001-2026 (R1 / SPYT / SPY buy&hold):** CAGR 8.2 / 8.1 / 8.7%; max DD 22.2 / 25.9 / 55.2%; Sharpe 0.64 / 0.71 / 0.53; Sortino 0.90 / 0.98 / 0.76; Calmar 0.37 / 0.31 / 0.16; vol 13.9 / 11.9 / 19.1%; invested 75% / 75% / 100%; trades 240 / 17 / 1; PF 1.96 / 5.02 (not comparable); win 58 / 65%; turnover 974% vs 163% a year; cost drag 0.59 vs 0.08 pts of CAGR a year.
+6. **Per period (R1 / SPYT CAGR, max DD, Sharpe):** untouched 2001-04: 8.5/7.2/0.90 vs 6.4/7.5/0.80 (B&H -0.6, DD 42.0). A: 8.5/22.2/0.63 vs 9.9/22.9/0.82. A1 2005-12: 8.2/18.3/0.60 vs 8.0/17.3/0.68. A2 2013-21: 8.9/22.2/0.66 vs 11.6/22.9/0.95. dev: 7.0/14.2/0.58 vs 2.6/25.9/0.27. seen: 6.9/15.1/0.49 vs 5.8/11.5/0.48. R1 wins CAGR in 4 of 5 non-overlapping windows and Sharpe in 3 of 5, but loses the longest (A2) clearly.
+7. **Does top-2 beat SPY while both are in the market?** Paired monthly difference (R1 - SPYT, in-market months): FULL +0.05%/month (+0.6%/yr), t 0.25, 95% bootstrap CI [-0.33, +0.44]; untouched +0.38% (t 0.68, n 21); A -0.10% (t -0.50, n 166); dev +0.49% (t 0.95, n 31); seen +0.29% (t 0.20, n 16). No window significant. R1 changes at least one sector in 74% of in-market months (25% none, 54% one, 20% both); average holding 1.9 months.
+8. **Regimes** (SPY trailing 252-day return at the prior close: bull > +10%, bear < -10%, sideways between; labels lag): FULL annualised bull R1 8.8 / SPYT 8.3 / B&H 8.4%; sideways 7.3 / 8.2 / 7.4%; bear 7.8 / 7.0 / 13.6% (both ~13% invested, B&H earns post-crash rebounds). Both follow the same SPY filter, so they track each other.
+9. **Sensitivity (reported, not tuned):** 18 R1 cells (lookback 42/63/126d x top 1/2/3 x SMA 150/200) vs SPYT at the same SMA. FULL: R1 beats SPYT on CAGR in 2/18, Sharpe 0/18, lower MDD 7/18; untouched 2001-04: 11/18, 8/18, 6/18; dev: 12/18, 12/18, 16/18; seen: 14/18, 12/18, 6/18. Rebalance-day offsets (6): R1 beats SPYT on Sharpe 0/6, on CAGR 4/6. Costs 0.3%/side: CAGR 5.9% vs 7.7%.
+10. **Portfolio with PKJ-025** (reconstructed from the PKJ-025 rules on the 14-ETF universe; reproduces the app's Jun-Dec 2026 count of 81 trades, PF 1.23 vs 1.17; 10% of equity per position, max 10; one cash pool, no leverage). A = PKJ-025 alone; B = PKJ-025 (max 5 / 50%) + SPYT at 50%; C = PKJ-025 (max 5 / 50%) + R1 at 50% (2 x 25%). FULL: A CAGR 2.85% / MDD 10.8% / Sharpe 0.55 / 17% invested; **B 5.85% / 16.2% / 0.70 / 52%; C 5.81% / 15.9% / 0.66 / 50%**. Dev: B 2.7% / 15.6% / 0.35; C 5.0% / 8.5% / 0.59. Correlation with PKJ-025 (monthly): SPYT 0.51, R1 0.39; R1 vs SPYT sleeve 0.70; diversification ratio B 1.15, C 1.13. Most of the gain over A is putting idle capital to work, not low correlation. Sleeve sizes 25% / 50% / 75%: B 4.42 / 5.85 / 6.97%, C 4.34 / 5.81 / 7.00%.
+11. **Bias and limitations:** PKJ-025 is a reconstruction (tie-break and bar counting assumed); 50% sleeve and 5-position cap are my choice; flat 0.06% costs; SPYT has only 17 trades; sub-period R1 samples are small (dev 31, seen 15 trades, untouched 18); 2005-2026 was seen in phases 3-4; no survivorship issue (SPY + 9 original sectors only); Yahoo adjusted data (alt-source check covers R1 holdings 2017-26 only); XLRE/XLC join PKJ-025's universe in 2015/2018; not TradingView/paper tested.
+12. **Status and recommendation:** **Simple SPY trend preferred; R1's sector rotation adds insufficient value** (same CAGR, higher vol, lower long-run Sharpe, 6x the turnover, portfolio C no better than B over the full history). Both stay research candidates: SPY trend as the default sleeve for idle PKJ-025 capital (halves drawdown vs buy&hold, but trails it on CAGR), R1 research-only. Neither is paper-traded or integrated. Full report: F:\pk-pine-research\phase5_r1_vs_spy\R1_VS_SPY200_REPORT.md.
 
 ---
 
@@ -902,3 +991,214 @@ Each rejected entry uses the same 10 fields, plus "Reason rejected" and "Don't r
 | 2026-12-08 | PKJ-025: recorded the fixed 2-tick slippage error in Pine v1 (invalid full-history NVDA PF 0.071) and its correction to percent costs (0.06% per side, slippage 0) in `PKR_PKJ025_Daily_Swing.pine` v2. Added corrected TradingView full-history results: NVDA 243 trades PF 1.291; SPY 344 trades PF 2.097. Other research Pine files left unchanged for now. Status unchanged. |
 | 2026-12-08 | PKJ-025: simulator reconciliation (PF 1.14 explained), CRWD/KLAC/MNST split fixes (138 trades, PF 1.221), entry-time sizing fix, benchmark session and blocked-setup logging, universe proposal (U3 ETFs adopted for validation, pending). |
 | 2026-12-08 | PKJ-025: simulator replay reproduced 138 trades / PF 1.22 / $7,373.34 (original universe, reference data); switched the simulator to U3 (14 ETFs ex-XLE): 81 trades, PF 1.17, $744.22 for Jun-Dec 2026; snapshots kept. |
+| 2026-12-08 | Phase 4/5 (laptop research, uncommitted): PKJ-034 R1 independent validation (untouched 2001-04, sensitivity, walk-forward, alt data, decomposition); PKJ-035 T2 kept experimental; PKJ-037 R2 survivorship-free rerun (point-in-time S&P 500: PF 1.50 / CAGR 11.4% vs survivor-only 2.52 / 42.7%) = fail as standalone; new PKJ-042 R1 vs SPY 200-day trend (+ portfolio with PKJ-025): SPY trend preferred, R1 stays research candidate. Report: F:\pk-pine-research\phase5_r1_vs_spy\R1_VS_SPY200_REPORT.md. |
+
+---
+
+## Strategy discovery phase (2026-12-08): four independent families on the 300-stock universe
+
+Research only (laptop, uncommitted). No production, scanner, Pine or app changes; no orders. Common setup for PKJ-043 to PKJ-046:
+- **Data:** existing Yahoo daily files (`F:\pk-research\data_long\px`), 1D only, 300-stock universe (`stock300_validation\universe.csv`).
+- **Checks:** the same 300 masked to S&P 500 membership dates, and a point-in-time S&P 500 universe (647 ever-members with data, 208 later removed; 482 removed names have no data).
+- **Execution and costs:** signal at the close, fill at the next open. Base 0.06%/side; stress 0.10%/side + 0.05% slippage. Shorts pay borrow 0.5%/yr (stress 1.5%/yr, an assumption) and dividends.
+- **Portfolio:** $100k, max 10 x 10%.
+- **Periods:** DEV 2001-2010 / VAL 2011-2015 / OOS 2016-2026-11-27.
+- **Process:** rules pre-registered and frozen in `RULES_<family>.md` before VAL/OOS; OOS run once.
+- **Multiple testing:** 32 DEV cells, 8 VAL runs, 8 OOS runs.
+- **Classification criteria (pre-registered):** PASS = stress OOS PF >= 1.3, VAL & OOS CAGR > 0, >= 60% of stocks profitable, max DD < SPY's (33.7% OOS), |corr| < 0.5 to PKJ-025 and SPY200 A.
+- **Benchmarks OOS (base), CAGR / max DD:** SPY TR 14.3% / 33.7%; EW300 16.4% / 39.1%; PKJ-025 11.3% / 24.4%; SPY200 A 8.5% / 15.1%.
+- **Files:** `F:\pk-research\strategy_discovery\` (report `STRATEGY_DISCOVERY_REPORT.md`).
+
+### PKJ-043 — Momentum breakout: MB2 Donchian 100/50 (PROMISING) and MB1 6-month-high + SPY filter (EXPERIMENTAL)
+1. **Name and category:** trend / momentum breakout, long only.
+2. **Exact rules:**
+   - **MB2:** close > highest high of the prior 100 days AND close > SMA200 → buy next open. Exit when close < lowest low of the prior 50 days (next open); max hold 252. Rank: highest 126-day return.
+   - **MB1:** close > highest close of the prior 126 days AND close > SMA200 AND SPY adjclose > SPY SMA200. Exit when close < SMA50; max 252. Same rank.
+3. **Grid (DEV):**
+   - MB2: N {55, 100} x exit {20-day low, N/2-day low}.
+   - MB1: lookback {126, 252} x exit {SMA50, 20-day low}.
+   - Picked by plateau of pooled PF.
+4. **Periods:** see common setup.
+5. **Results, CAGR / max DD / PF:**
+
+   | Rule | DEV | VAL | OOS | OOS stress |
+   |---|---|---|---|---|
+   | MB2 | 16.1% / 34.9% / 1.96 | 11.4% / 24.8% / 2.45 | 15.6% / 32.4% / 2.34 (258 trades, win 48%, exposure 97%, Sharpe 0.78) | 15.1% / PF 2.28 |
+   | MB1 | 12.0% / 30.2% / 1.64 | 12.1% / 20.5% / 1.68 | 14.4% / 31.7% / 1.56 (633 trades) | 13.2% / PF 1.50 |
+
+6. **Stocks, sectors, correlations:**
+   - % of stocks profitable OOS: MB2 74%, MB1 57%. All 11 sectors have PF > 1 for MB2.
+   - OOS correlation, MB2: SPY 0.55, PKJ-025 0.48, SPY200 A 0.69.
+   - OOS correlation, MB1: SPY 0.47, PKJ-025 0.43, SPY200 A 0.63.
+7. **Robustness:**
+   - MB2's DEV pick is an outlier: the other 3 cells made 0.6-1.3% CAGR with 51-57% DD.
+   - Point-in-time S&P universe, MB2: DEV 2.7%, OOS 18.5%.
+   - Random-pick Monte Carlo median OOS: MB2 12.3%, MB1 9.5%. The ranked result is at the 97th and 100th percentile, so the 126-day ranking carries much of the edge.
+   - The top 10 trades are 84% of MB2's OOS profit (VSAT $96k).
+8. **Regimes (OOS annualised, bull / sideways / bear):** MB2 17.1 / 5.1 / 13.8%; MB1 18.0 / 10.2 / −5.6%; SPY 13.0 / −12.8 / 52.8%. Bear labels lag rebounds.
+9. **Pine:** none.
+10. **Status:**
+    - **MB2 PROMISING.** It missed only the independence criterion (corr 0.69 with SPY200 A).
+    - **MB1 EXPERIMENTAL.**
+    - Next step: walk-forward and survivorship-complete data before any paper test; it is a long-equity trend sleeve, not a new independent edge.
+
+### PKJ-044 — Mean reversion: MR2 RSI(14) < 30 in uptrend and MR1 Bollinger lower band (both EXPERIMENTAL)
+1. **Name and category:** mean reversion, long only, slower than PKJ-025, with no SPY gate.
+2. **Exact rules:**
+   - **MR2:** RSI14 < 30 AND close > SMA200 → buy next open. Exit when RSI14 > 50 or after 30 bars. Rank: lowest RSI14.
+   - **MR1:** close < SMA20 − 2·stdev20 AND close > SMA200. Exit when close > SMA20 or after 20 bars. Rank: lowest %B.
+3. **Grid (DEV):**
+   - MR2: threshold {30, 35} x max hold {20, 30}.
+   - MR1: k {2.0, 2.5} x max hold {10, 20}.
+4. **Periods:** see common setup.
+5. **Results, CAGR / max DD / PF:**
+
+   | Rule | DEV | VAL | OOS | OOS stress |
+   |---|---|---|---|---|
+   | MR2 | 8.4% / 16.0% / 1.75 | 7.0% / 10.9% / 1.74 | 8.0% / 37.2% / 1.69 (632 trades, win 72%, exposure 40%) | 6.9% / PF 1.58 |
+   | MR1 | 8.3% / 41.5% / 1.19 | 11.4% / 15.9% / 1.41 | 11.3% / 35.6% / 1.30 (1,837 trades) | 7.9% / PF 1.21 |
+
+6. **Stocks, sectors, correlations:**
+   - % of stocks profitable OOS: MR2 68%, MR1 66%.
+   - Sectors with PF < 1: MR2 Real Estate; MR1 Utilities and Financials.
+   - OOS correlation, MR2: SPY 0.67, PKJ-025 0.31, SPY200 A 0.57.
+   - OOS correlation, MR1: SPY 0.72, PKJ-025 0.54, SPY200 A 0.74.
+7. **Independence from PKJ-025:** 88% (MR2) and 81% (MR1) of entries fall inside an open PKJ-025 trade on the same stock. These are the same dip events held longer.
+8. **Robustness and regimes:**
+   - Point-in-time universes cut OOS CAGR to 2.4-7.1% (MR2) and 6.1-6.8% (MR1).
+   - The ranked result is at about the 43rd percentile of random picks, so ranking doesn't matter.
+   - OOS bull / sideways / bear: MR2 6.1 / −10.7 / 41.6%.
+9. **Pine:** none.
+10. **Status:** **EXPERIMENTAL.**
+    - MR2 missed max DD and independence; MR1 also missed stress PF.
+    - Don't pursue as a separate strategy; it duplicates PKJ-025.
+
+### PKJ-045 — Bearish / short: SH1 bear-market breakdown short and SH2 SPY trend short (both REJECTED)
+1. **Name and category:** short side.
+2. **Exact rules:**
+   - **SH1:** SPY adjclose < SPY SMA200 AND stock close < SMA200 AND close < lowest close of the prior 20 days AND close ≥ $5 → short next open. Cover when close > SMA20 OR SPY > SMA200, or after 20 bars. Rank: weakest 126-day return.
+   - **SH2:** SPY 100% short when SPY adjclose < SMA200 AND SMA200 is below its value 20 bars ago, and not above SMA50. Cover when SPY adjclose > SMA50.
+   - Both pay borrow 0.5%/yr (assumption) and dividends.
+3. **Grid (DEV):**
+   - SH1: breakdown {20, 50} x max hold {20, 40}.
+   - SH2: trigger {below, below & falling} x cover {above SMA200, above SMA50}. SH2 had fewer than 100 trades in every cell.
+4. **Periods:** see common setup.
+5. **Results, CAGR / max DD / PF:**
+
+   | Rule | DEV | VAL | OOS | OOS stress |
+   |---|---|---|---|---|
+   | SH1 | −16.3% / 83.3% / 0.71 | −6.8% / 41.1% / 0.50 | −6.1% / 56.1% / 0.66 (507 trades) | PF 0.62 |
+   | SH2 | +2.6% / 24.1% / 1.66 | −1.6% / 16.1% / 0.22 | −4.4% / 44.0% / 0.11 (15 trades) | PF 0.09 |
+
+6. **Stocks and correlations:**
+   - SH1: 19% of stocks profitable OOS; 10 of 11 sectors have PF < 1.
+   - OOS correlation, SH1: SPY −0.59, PKJ-025 −0.09, SPY200 A −0.32. These are the only low-correlation candidates.
+7. **Robustness:** the point-in-time universe also loses (SH1 OOS −5.4%, DEV −17.6%). The worst OOS calendar years are 2022 (−20%) and 2019 (−18%); losses concentrate in bear-market rallies and V-shaped recoveries.
+8. **Regimes:** SH1 gains only on OOS sideways-labelled days (+25% annualised). Bear-labelled days lose heavily (−52% OOS, −27% DEV), because the labels lag the rebounds.
+9. **Pine:** none.
+10. **Status:** **REJECTED.**
+    - **Reason rejected:** negative in VAL and OOS after costs.
+    - **Don't repeat:** trend-breakdown stock shorts and SPY-below-200 shorts on daily bars. This is consistent with PKJ-040.
+    - **Data gaps:** no borrow or locate data, and 482 delisted names are missing. The missing names would help shorts, but the losses are too large to be explained by that.
+
+### PKJ-046 — Volatility expansion: VE2 range-expansion breakout and VE1 Bollinger squeeze breakout (both EXPERIMENTAL)
+1. **Name and category:** volatility contraction / expansion breakout, long only.
+2. **Exact rules:**
+   - **VE2:** true range ≥ 2.0 x ATR20 (Wilder, as of yesterday) AND close in the top 25% of the day's range AND close > highest close of the prior 20 days AND close > SMA200 → buy next open. Exit after 10 bars. Rank: largest TR/ATR.
+   - **VE1:** bandwidth (4·stdev20/SMA20) in the lowest 10% of its trailing 126 days on any of the prior 5 days, then close > upper Bollinger band (20, 2) AND close > SMA200. Exit after 20 bars. Rank: tightest squeeze.
+3. **Grid (DEV):**
+   - VE2: k {1.5, 2.0} x exit {close < SMA10 / 30 bars, fixed 10}.
+   - VE1: q {0.10, 0.20} x exit {close < SMA20 / 40 bars, fixed 20}.
+   - No VIX data was available, so the measures are price-only.
+4. **Periods:** see common setup.
+5. **Results, CAGR / max DD / PF:**
+
+   | Rule | DEV | VAL | OOS | OOS stress |
+   |---|---|---|---|---|
+   | VE2 | 3.2% / 45.2% / 1.09 | 8.0% / 19.0% / 1.29 | 10.9% / 20.9% / 1.31 (1,977 trades, win 55%, exposure 72%, Sharpe 0.82) | 7.3% / PF 1.21 |
+   | VE1 | −0.7% / 46.7% / 0.98 | 11.5% / 11.7% / 1.49 | 7.4% / 33.5% / 1.19 | 5.2% / PF 1.13 |
+
+6. **Stocks, sectors, correlations:**
+   - % of stocks profitable OOS: VE2 54%, VE1 67%.
+   - VE2 has 5 of 11 sectors with PF < 1.
+   - OOS correlation, VE2: SPY 0.53, PKJ-025 0.36, SPY200 A 0.66.
+   - OOS correlation, VE1: SPY 0.60, PKJ-025 0.49, SPY200 A 0.76.
+7. **Robustness and regimes:**
+   - Point-in-time universes, VE2: DEV 0.8-2.2%, OOS 7.6-8.4%.
+   - The ranked result is at the 69th percentile of random picks.
+   - OOS bull / sideways / bear, VE2: 12.2 / −11.5 / 20.8%.
+8. **Works / fails:** VE2 has the lowest drawdown of the long books, but the DEV edge is weak and the result is cost sensitive. This is consistent with PKJ-029 and P1.
+9. **Pine:** none.
+10. **Status:** **EXPERIMENTAL.** Both missed stress PF and independence; VE2 also missed the share of profitable stocks. VE2 could be watched as a short-horizon diversifier only if real costs are ≤ 0.06%/side.
+
+**Phase conclusion (PKJ-043 to PKJ-046):** no candidate passed. No genuinely independent, repeatable edge was found: the long families are mostly the same equity / trend exposure as SPY200 A, mean reversion duplicates PKJ-025, and the low-correlation shorts lose money. MB2 is the only PROMISING candidate.
+
+---
+
+## S&P 100 validation phase (2026-12-08): MB2 vs PKJ-025 vs SPY Trend A
+
+Research only (laptop, uncommitted). Common setup for PKJ-047 and PKJ-048:
+- **Universe:** point-in-time S&P 100, reconstructed from the Wikipedia revision history (`research\universe_compare_20261203\agent1_universe\membership_sp100.csv`). It is high reliability from 2019-03-20 and approximate before that.
+- **Windows:** 5y = 2021-11-29 to 2026-11-27; 3y = 2023-11-28 to 2026-11-27. Daily bars only.
+- **Portfolio and execution:** $100k, max 10 positions x 10%; signal at the close, fill at the next open.
+- **Costs:** base = IBKR Tiered + pass-through + SEC/TAF + 5 bp; STRESS = 3x commissions + 15 bp.
+- **Criteria** pre-registered in `F:\pk-research\mb2_validation\CRITERIA.md`.
+- **Report:** `F:\pk-research\mb2_validation\MB2_VALIDATION_REPORT.md`. No rule changes.
+
+### PKJ-047 — MB2 Donchian 100/50 (PKJ-043) on the PIT S&P 100 — FAIL
+1. **Name and category:** momentum breakout validation, long only.
+2. **Exact rules (frozen, unchanged):** close > highest high of the prior 100 days AND close > SMA200 → buy next open. Exit when close < lowest low of the prior 50 days (next open); max hold 252. Rank: highest 126-day return. No SPY filter.
+3. **Results, CAGR / max DD / PF / win / trades:**
+
+   | Run | 5y | 3y |
+   |---|---|---|
+   | MB2, ranked | 2.66% / 25.8% / 1.14 / 35% / 136 | −0.42% / 29.5% / 0.98 / 41% / 83 |
+   | MB2, random-pick median (200 seeds) | 4.36% | 2.52% |
+   | SPY total return | 11.17% / 24.5% | 18.46% / 18.8% |
+   | RSP (equal-weight S&P 500) | 8.70% | 16.08% |
+   | EW PIT S&P 100 | 11.88% | 18.16% |
+
+4. **Costs (5y):** stress PF 1.11; one-day delay PF 1.20; break-even +0.50%/side. 3y is already negative at base.
+5. **Concentration:** the top 10 trades are 437% of 5y net P&L. Without them: −12.0%/yr, PF 0.53. Re-running without those 10 symbols gives −2.41%.
+6. **Ex-VSAT (300-stock universe; VSAT is not an S&P 100 member):**
+
+   | Window | With VSAT | Ex-VSAT |
+   |---|---|---|
+   | 5y | 17.38% | 15.75% |
+   | 3y | 25.98% | 24.48% |
+   | 2016-2026 | 15.58% | 14.99% |
+
+7. **Walk-forward:**
+   - PIT S&P 100, 2009-2026: 10.19% CAGR; 83% of calendar years and 87% of rolling 12-month windows positive; beat SPY in only 28% of years and 33% of windows.
+   - PIT S&P 500, 2001-2026: 8.99% CAGR, DD 43.5%.
+8. **Secondary checks (not used for the verdict):**
+   - PIT S&P 500: 5y 20.35%, 3y 34.75% (stress PF 2.25 and 2.47). The top 10 trades are 121% of 5y P&L (STX, PLTR, WDC, MU, LRCX…), and random picks give 7.2%.
+   - Survivorship: current-member S&P 100 gives 17.0% vs PIT 2.7% (5y).
+   - No 252-bar cap (diagnostic): 5y 3.20%, 3y 1.48%.
+9. **Pine:** none.
+10. **Status:** **FAIL** on C1, C2, C3 and C4.
+    - **Recommendation:** move on to the next strategy family. Do not re-optimize MB2.
+    - **Don't repeat:** 100/50 Donchian breakouts on large-cap universes; the edge is a few momentum outliers.
+
+### PKJ-048 — PKJ-025 and SPY Trend A rerun under the same S&P 100 conditions — both FAIL
+1. **Name and category:** rerun of the existing strategies, rules unchanged.
+   - PKJ-025 = phase-2 engine. Rank: lowest RSI(2).
+   - SPY Trend A = stock adjclose > its own SMA200 on the last trading day of the month, next-open fill. Neutral random selection (200 seeds, median); highest adjclose/SMA200 shown as a reference.
+2. **PKJ-025 results:**
+   - 5y: 3.91% / DD 22.1% / PF 1.09 / win 62% / 1,905 trades. 3y: 9.68% / 14.6% / 1.17.
+   - 5y: 2x commissions + 10 bp gives −0.39%; STRESS gives −4.56% (PF 0.90); one-day delay gives PF 0.96; break-even +0.05%/side.
+   - Top 10 = 65% of 5y P&L (ex-top-10 1.43%, PF 1.03).
+   - Walk-forward, PIT S&P 100 2009-2026: 6.73%, 72% of years positive.
+   - The book holds fewer than 10 positions on 57% of days and is empty on 23%.
+   - **FAIL** (C1, C2, C4, C6). This confirms PKJ-025's cost fragility seen in phase 2.
+3. **SPY Trend A results:**
+   - 5y: 8.43% / DD 23.8% / PF 1.92. 3y: 15.14% / 20.6% / 2.93.
+   - 5y stress PF 1.69; break-even +1.9%/side.
+   - Walk-forward, PIT S&P 100: 17.5% CAGR but DD 43.8%; 89% of years and 91% of rolling 12-month windows positive.
+   - It trails SPY in 5y and 3y.
+   - Top 10 trades > 100% of P&L: ex-top-10 CAGR is negative in the ranked run (−15.8%) and in 98% of 50 random runs (median −7.3%). Highest-ratio ranking raises 5y CAGR to 12.1% but DD to 43.8%.
+   - **FAIL** under C4 (pre-registered), passing all other criteria.
+4. **Survivorship (5y, current members vs PIT S&P 100):** PKJ-025 10.6% vs 3.9%; SPY Trend A 27.2% vs 12.1%.
+5. **Status:**
+   - None of the three strategies has a repeatable edge on the PIT S&P 100 over the last 5 and 3 years after realistic IBKR costs.
+   - SPY Trend A is the most robust to costs and the most consistent, but it is a market-beta trend sleeve whose gains are concentrated in a few holdings, not an edge over SPY.

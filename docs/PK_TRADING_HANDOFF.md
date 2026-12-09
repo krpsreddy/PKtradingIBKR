@@ -322,6 +322,181 @@ Read `docs/strategies/STRATEGY_DISCOVERY_JOURNAL.md` (index at line 14; PKJ-025 
 4. Start with `run-sim.ps1` (`-UniverseFile ""` returns to the auto universe).
 Candle changes: `fixes\db\rollback.sql` (split fix) and `etf\rollback_etfs.sql` (ETF load). Strategy tables are additive; do not drop them.
 
+## What we did today (2026-12-08)
+
+All times are laptop-local (America/Toronto, ET). Sources: git log (Windows `F:\pk-pkj025` and the Mac), `F:\pk-pkj025-evidence\FOLDER_AUDIT_2026-12-08.md` and `ROLLBACK.md`.
+Items that could only be checked from the chat are marked **unverified**.
+
+```mermaid
+flowchart LR
+  A[Morning<br/>07:51-09:05<br/>PKJ-025 integration<br/>+ intraday P&L f2ad167] --> B[12:30-13:00<br/>Replay 138 trades<br/>U3 14-ETF universe<br/>scanning-on-startup 554a546]
+  B --> C[~14:38-15:00<br/>Folder / handoff audit<br/>scanning fix 0592ef7]
+  C --> D[15:20-15:45<br/>DB password rotated<br/>plaintext removed<br/>mobile branch merged<br/>Mac Flutter WIP backed up]
+  D --> E[~16:00<br/>R1 vs SPY200<br/>PKJ-042]
+  E --> F[~17:00-18:30<br/>Stock-300 phase 1-2<br/>TradingView reconciliation<br/>1D-only checks]
+  F --> G[~18:35-19:05<br/>Phase 3 robustness<br/>Strategy discovery<br/>PKJ-043..046]
+  G --> H[~19:05-19:20<br/>S&P 100 validation<br/>PKJ-047/048]
+  H --> I[19:29<br/>This handoff update]
+```
+
+| Time (ET) | Work | Result | Status |
+|---|---|---|---|
+| 07:51 | PKJ-025 strategy tab in Flutter (`9bb6e90`) | Strategy tab added | done, pushed |
+| 07:53 | PKJ-025 daily swing integration in the backend (`3a5c655`) | PKJ-025 selectable and running in the simulator | done, pushed |
+| 08:53 | Flutter: all tabs strategy-aware (`da5e6b4`) | 7 tabs react to the active strategy | done, pushed |
+| 08:54-08:55 | Portfolio endpoints (`c7edee6`), reconciliation fixes (`ae7d050`, merge `ad4a2ed`), docs (`729fdad`) | Entry-time sizing, benchmark session and blocked-setup logging | done, pushed |
+| 09:04 | **f2ad167** intraday exit price, transaction costs, realized dollar P&L | Pushed to `origin/feature/pkj025-daily-swing` (confirmed by the folder audit) | done, deployed 09:05 (ROLLBACK.md) |
+| 12:30-12:40 | GB-64: simulator replay (138 trades, PF 1.22) and the U3 14-ETF universe switch (`5a1df23`) | U3 active in the simulator | done |
+| 12:47-~13:00 | GB-65: `live-trader.scanning-on-startup` (`554a546`) | not enough on its own: GB-66 fixed the reset |
+| ~13:00 | **Scanning turned off after a restart** | A startup step in `RuntimeBootstrap.onReady()` reset scanning to OFF | root cause found |
+| 14:38-14:54 | GB-66: scanning survives startup (`0592ef7`) | Scanning stays ON after restarts (verified at +30s, +2m, +5m) | done, pushed (GB-67) |
+| ~15:00 | **Project-folder and handoff audit** (`F:\pk-pkj025-evidence\FOLDER_AUDIT_2026-12-08.md`) | Canonical working copy: **`F:\pk-pkj025`**, branch `feature/pkj025-daily-swing`. Don't develop in `F:\pktradingIBKR` (May code) | done |
+| 15:20-15:45 | **DB credential exposure and rotation** (GB-67) | Postgres role `pk` password rotated (never printed). New value only in the gitignored `application-local.properties` | done |
+| 15:28 | **Plaintext passwords removed** from handoff and setup guides (`3f69dc8`) | Replaced by a pointer | done, pushed (old value still in git history, no longer works) |
+| 15:28 | **Mac: 22 uncommitted Flutter files backed up** | Backup branch `backup/mac-flutter-wip-2026-12-08` (`4d5aba8`, not for merge) and folder `~/pk-backups/mac-flutter-wip-20261208-1530` on the Mac | done (backup) |
+| 15:28 | `feature/pkj025-mobile` merged into `feature/pkj025-daily-swing` (`c98b6cc`) | Backend, Angular, Flutter, docs and journal on one branch | done, pushed |
+| 15:29 | Handoff updated and committed (`6aba699`) | This file's current committed version | done, pushed |
+| ~16:00 | R1 vs SPY200 (journal PKJ-042) | Simple SPY 200-day trend preferred over R1 rotation | research done, **journal entry uncommitted** |
+| ~17:00-18:30 | Stock-300 validation, phases 1-2; **TradingView reconciliation**; **1D-only checks** | See "Strategy research: status" below | done |
+| ~18:30 | **TradingView account-window issue** | The checks ran in the incognito window (old **krpsreddy** account), which was closed without saving. The normal window (**kpreddy554**) still has PKJ-025 saved, and SPY Trend ADJ runs unsaved on SPY daily with the end date off | resolved (from the parent chat; not re-checked) |
+| ~18:35-19:05 | Phase 3 robustness; strategy discovery (PKJ-043 to PKJ-046) | See below | done, uncommitted |
+| ~19:05-19:20 | S&P 100 validation of MB2, PKJ-025 and SPY Trend A (PKJ-047/048) | All three FAIL | done, uncommitted |
+
+## Strategy research: status as of 2026-12-08 (~19:30 ET)
+
+**Research only.** No production, scanner, validated-strategy or Pine changes. No orders. IB Gateway untouched.
+
+### R1. Timeline of the research
+
+```mermaid
+flowchart TD
+  P1[Stock-300 phase 1<br/>data coverage, 300-stock universe] --> P2[Phase 2<br/>portfolio: scanner baseline vs PKJ-025<br/>vs SPY Trend A/B]
+  P1 --> TV[TradingView reconciliation<br/>15 stocks, 1D]
+  P2 --> R1[R1 vs SPY200<br/>PKJ-042]
+  P2 --> P3[Phase 3 robustness<br/>survivorship, costs, 10-slot]
+  P3 --> SD[Strategy discovery<br/>4 families, PKJ-043..046]
+  SD --> SP[S&P 100 validation<br/>MB2, PKJ-025, SPY Trend A<br/>PKJ-047/048]
+  SP --> D{Next decision:<br/>new family / paper overlay /<br/>paid data / commit}
+```
+
+### R2. Common setup
+
+| Item | Setting |
+|---|---|
+| Candles | **Daily (1D) only**, verified for the data files, Pine scripts and engines |
+| Execution | Signal at the daily close, fill at the **next trading day's open** |
+| Data | Existing Yahoo daily files `F:\pk-research\data_long\px` (2000-01-03 to 2026-11-27); no downloads |
+| Portfolio | $100,000, max 10 positions, 10% each, daily mark-to-market |
+| Costs | Base 0.06%/side; stress 0.10%/side + 0.05% slippage; S&P 100 phase: IBKR Tiered + 5 bp slippage (stress 3x + 15 bp) |
+
+### R3. TradingView reconciliation (15 stocks, 1D, ADJ off, 2001-01-02 to 2026-11-27)
+
+| Rules | Trade counts identical | Notes |
+|---|---|---|
+| PKJ-025 Daily Swing | **13 of 15** | VZ and CMCSA off by one trade; max PF gap 0.045 |
+| SPY Trend A (stock's own SMA200) | **15 of 15** | max PF gap 0.017 |
+| SPY Trend B (plus SPY regime gate) | **15 of 15** | SPY Trend A/B together: **30 of 30** |
+
+- The validated SPY200 ADJ Pine script trades SPY only. The stock variants used an unsaved research copy.
+- File: `F:\pk-research\stock300_validation\RECON_TV_RESULTS.md`.
+
+### R4. Phase 1 and 2 (300-stock universe, 2001-2026)
+
+OOS 2016-2026, base 0.06%/side:
+
+| Strategy | CAGR | Max DD | PF |
+|---|---|---|---|
+| Scanner baseline (pattern replay) | 11.4% | 41% | 1.35 |
+| PKJ-025 | 11.3% | 24% | 1.24 |
+| SPY Trend A | 8.5% | 15% | 2.54 |
+| SPY Trend B (SPY gate) | 6.4% | 14% | 1.97 |
+| SPY total return | 14.3% | 34% | – |
+
+- No strategy beat holding SPY on return. The benefit is much smaller drawdowns.
+- PKJ-025 falls to 2.4% a year at stress costs.
+
+### R5. Phase 3 robustness
+
+| Strategy | Decision |
+|---|---|
+| SPY Trend A as a 10-position stock picker | **FAIL**: drawdown like the market; no better than random 10 stocks |
+| SPY Trend A **1/N** (each stock held or cash) | **MORE VALIDATION REQUIRED**: risk-reduction overlay only (DD 15-20% vs 34-55% for SPY) |
+| PKJ-025 at realistic execution | **FAIL**: thin edge; fails with ATR-scaled slippage or a one-day delay |
+
+### R6. R1 vs SPY200 (PKJ-042)
+
+- R1 sector rotation vs simple SPY 200-day trend: same CAGR, but R1 has higher volatility and 6x the turnover.
+- **Simple SPY trend preferred.** R1 stays a research candidate.
+
+### R7. Strategy discovery (PKJ-043 to PKJ-046), 300 stocks, dev 2001-10 / val 2011-15 / OOS 2016-26
+
+| Journal | Candidate | OOS CAGR | Classification |
+|---|---|---|---|
+| PKJ-043 | MB2 Donchian 100/50 | 15.6% | **PROMISING** (corr 0.69 with SPY200 A) |
+| PKJ-043 | MB1 6-month-high + SPY filter | 14.4% | EXPERIMENTAL |
+| PKJ-044 | MR1 Bollinger, MR2 RSI(14) | 11.3% / 8.0% | EXPERIMENTAL (overlaps PKJ-025) |
+| PKJ-045 | SH1 stock short, SH2 SPY short | −6.1% / −4.4% | REJECTED |
+| PKJ-046 | VE1 squeeze, VE2 range expansion | 7.4% / 10.9% | EXPERIMENTAL |
+
+- No candidate passed. No independent, repeatable edge was found.
+
+### R8. S&P 100 validation (PKJ-047/048), historical S&P 100 members, 5y primary / 3y secondary
+
+| Strategy | 5y CAGR / DD | 3y CAGR | SPY 5y / 3y | Verdict |
+|---|---|---|---|---|
+| MB2 | 2.66% / 25.8% | −0.42% | 11.17% / 18.46% | **FAIL**, dropped |
+| PKJ-025 | 3.91% / 22.1% | 9.68% | 11.17% / 18.46% | **FAIL** |
+| SPY Trend A (random-pick median) | 8.43% / 23.8% | 15.14% | 11.17% / 18.46% | **FAIL** on top-10 concentration only; most robust to costs but trails SPY |
+
+- Survivorship: today's S&P 100 list gives MB2 17.0% vs 2.7% on historical membership (5y).
+
+### R9. Verdict summary per strategy
+
+| Strategy | Current verdict | Role |
+|---|---|---|
+| MB2 Donchian 100/50 | FAIL (S&P 100); PROMISING in discovery on the survivor 300 | Drop; move to the next strategy family |
+| PKJ-025 | FAIL at realistic costs and execution | Stays the simulator strategy; research does not support live use |
+| SPY Trend A 10-slot | FAIL | Not a stock picker |
+| SPY Trend A 1/N | MORE VALIDATION REQUIRED | Drawdown-control overlay; paper-trade candidate |
+| R1 sector rotation | Research candidate (PKJ-042) | Behind the simple SPY trend |
+| Shorts (SH1, SH2) | REJECTED | – |
+| Mean reversion, volatility expansion | EXPERIMENTAL | Not independent of existing strategies |
+
+### R10. Key data limits
+
+| Limit | Detail |
+|---|---|
+| Survivorship | 482 removed S&P 500 names have no Yahoo data. The 300-stock universe was chosen from 2026 survivors |
+| Historical S&P 100 file | `F:\pk-research\research\universe_compare_20261203\agent1_universe\membership_sp100.csv` (Wikipedia revision history). **Reliable from 2019-03-20**; approximate before that |
+| Delisted data | No free source with full delisted daily history was found (paid: Norgate, CRSP, Sharadar) |
+| Other gaps | No VIX file in `data_long`; no borrow data (shorts assumed 0.5%/yr) |
+| Scanner baseline | Replays patterns only; its library was partly in-sample |
+
+### R11. Where everything lives
+
+| What | Path |
+|---|---|
+| Journal | `F:\pk-pkj025\docs\strategies\STRATEGY_DISCOVERY_JOURNAL.md` (PKJ-042 to PKJ-048 added, uncommitted) |
+| Stock-300 phase 1 / 2 / TV recon | `F:\pk-research\stock300_validation\PHASE1_REPORT.md`, `PHASE2_REPORT.md`, `RECON_TV_RESULTS.md` (+ `phase2\`) |
+| Stock-300 phase 3 | `F:\pk-research\stock300_validation\PHASE3_REPORT.md` (+ `phase3\`) |
+| R1 vs SPY200 | `F:\pk-pine-research\phase5_r1_vs_spy\R1_VS_SPY200_REPORT.md` |
+| Strategy discovery | `F:\pk-research\strategy_discovery\STRATEGY_DISCOVERY_REPORT.md`, `RULES_<family>.md` |
+| S&P 100 validation | `F:\pk-research\mb2_validation\MB2_VALIDATION_REPORT.md`, `CRITERIA.md` |
+| Historical S&P 100 / 500 membership | `F:\pk-research\research\universe_compare_20261203\agent1_universe\` |
+| Folder audit | `F:\pk-pkj025-evidence\FOLDER_AUDIT_2026-12-08.md` |
+
+### R12. Uncommitted and open decisions
+
+| Item | Status |
+|---|---|
+| Journal entries PKJ-042 to PKJ-048 | **Uncommitted** (293 added lines, no lines removed) |
+| This handoff section | **Uncommitted** after this update (committed version: 6aba699) |
+| Commit approval | **Pending**: PK decides whether to commit the journal and handoff |
+| Next strategy family | Open: move on from MB2 instead of re-optimizing it |
+| Paid survivorship-free data | **PK's call** |
+| Paper-trade SPY Trend A 1/N as a risk overlay | Open option (no rule changes, paper only) |
+| TradingView | kpreddy554 keeps PKJ-025 saved; SPY Trend ADJ is unsaved |
+
 ## Hard rules (PK's standing rules)
 
 1. No live orders, ever. Never connect the backend to a live IBKR account. The simulator uses blocked ports and simulated fills; the live gateway (:4001, PID 9820) is never touched.

@@ -63,3 +63,12 @@ frontend-live-trader/dist/
 frontend-live-screener/node_modules/
 frontend/dist/
 frontend/.angular/
+# Added 2026-12-08: backups, dumps, venvs, root-level data/out (anchored; no tracked file matched)
+*.bak
+*.bak-*
+*.bak.*
+*.dump
+*.sql.gz
+.venv/
+/data/
+/out/
