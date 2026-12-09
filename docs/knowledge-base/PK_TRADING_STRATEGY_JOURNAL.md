@@ -260,3 +260,17 @@ Rule applied: accept an ID only if it maps to a real research activity with a fi
 | MB2 | Dec 8 pm: PROMISING on survivor-biased 300 stocks, OOS 15.6% / DD 32.4% / PF 2.34 (WJ PKJ-043) | 2026-12-08 19:05-19:20: PIT S&P 100 5y 2.66% / DD 25.8% vs SPY 11.17% = FAIL (WJ PKJ-047, HO) | Promising -> REJECTED, dropped |
 | R1 | Dec 8: holdouts A 1.92 (170), B 1.51 (224), "passed independent validation" (WJ PKJ-034) | Phase 4/5: edge comes from the SPY > SMA200 filter, not sector picks; FULL CAGR R1 8.2% / SPY-trend 8.1% / SPY 8.7%; DD 22.2 / 25.9 / 55.2% (WJ PKJ-042, `F:\pk-pine-research\phase5_r1_vs_spy\R1_VS_SPY200_REPORT.md`) | Passed -> HISTORICAL ONLY (PK) |
 | R2 | Dec 8: survivor-only PF 2.52 / CAGR 42.7% (WJ PKJ-037) | PIT: PF 1.50 / CAGR 11.4%; phase 4 verdict "Fail as standalone" (WJ PKJ-037; `F:\pk-pine-research\phase4\r2_report.txt`) | Passed with caveat -> REJECTED as standalone |
+
+## 8. Update 2026-12-08 (late evening): new-edge batch C1/C2/C3 - CLOSED
+
+Updates the PROPOSED PKJ-059..061 rows in sections 3 and 6 (earlier rows kept as history).
+
+| ID | Candidate | Count (frozen rules SHA256 A5044E6D...1B0474) | Test results | Status 2026-12-08 |
+|---|---|---|---|---|
+| PKJ-059 | C1 Same-calendar-month seasonality | 84 monthly cohorts | 1y: net -3.88% vs SPY +9.52%, EW S&P 100 +13.61%; max DD -34.2%; PF 0.99 | **REJECTED** by PK after 1y screen |
+| PKJ-060 | C2 Overnight vs daytime | 84 monthly cohorts | 1y: net +13.94%, PF 1.36, max DD -15.3%. 3y: net +30.09% (CAGR 9.16%) vs SPY +67.34%, EW +66.58%; yearly vs EW -6.6, -20.1, +0.5 pts; beat EW 2 of 25 rolling 12m windows; without top 5 trades +6.2% | **REJECTED** by PK after 3y validation; no 5-year test |
+| PKJ-061 | C3 Insider opportunistic cluster buys | 59 S&P 100 events (too few); S&P 500 side check 266 | not tested | **NOT TESTED** - too few signals |
+
+Data quality passed for counting. Batch closed. Lesson: a strategy making money is not an edge unless it beats holding the market (SPY and EW S&P 100) after costs and realistic execution; no rescue by tuning; next focus is a genuinely independent stock-selection edge. Nothing approved for live trading; no production changes.
+
+Sources: `F:\pk-research\stage1_new_edges_signal_counts_v2\REPORT.md`, `F:\pk-research\stage2_seasonality_c1_1y\REPORT_C1_1Y.md`, `F:\pk-research\stage2_overnight_c2_1y\REPORT_C2_1Y.md`, `F:\pk-research\stage2_overnight_c2_3y\REPORT_C2_3Y.md`.

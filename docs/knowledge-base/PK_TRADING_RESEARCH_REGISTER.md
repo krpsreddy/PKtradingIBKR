@@ -46,6 +46,10 @@
 | RR-034 | 2026-12-08 ~21:45 | S1 3-year validation | Validate | +22.77% vs SPY +62.49%; REJECTED | No (PKJ-054) | `F:\pk-research\stage2_swing_s1_3y\REPORT_S1_3Y.md` |
 | RR-035 | 2026-12-08 | New-edge discovery (15 types screened) | Genuinely different edges | Seasonality, overnight/daytime, insider clusters | No (PKJ-059..061) | CV3 |
 | RR-036 | 2026-12-08 ~22:08 | Counting dry run for 3 new candidates | Signal counts | Paused for this audit; folder empty | No | `F:\pk-research\stage1_new_edges_signal_counts\` (empty) |
+| RR-037 | 2026-12-08 ~23:40 | New-edge C1/C2/C3 counting-only v2 | Enough signals? | C1 84, C2 84 monthly cohorts; C3 59 S&P 100 events (too few), S&P 500 side check 266; data quality passed | Yes (WJ PKJ-059..061) | `F:\pk-research\stage1_new_edges_signal_counts_v2\REPORT.md` (RULES_FROZEN SHA256 A5044E6D...1B0474) |
+| RR-038 | 2026-12-08 ~23:50 | C1 seasonality 1y | Early screen | net -3.88% vs SPY +9.52%, EW S&P 100 +13.61%; max DD -34.2%; PF 0.99; REJECTED | Yes (PKJ-059) | `F:\pk-research\stage2_seasonality_c1_1y\REPORT_C1_1Y.md` |
+| RR-039 | 2026-12-08 ~23:55 | C2 overnight/daytime 1y | Early screen | net +13.94%, PF 1.36, max DD -15.3% | Yes (PKJ-060) | `F:\pk-research\stage2_overnight_c2_1y\REPORT_C2_1Y.md` |
+| RR-040 | 2026-12-08 ~23:58 | C2 3y validation | Validate vs SPY and EW S&P 100 | net +30.09% (CAGR 9.16%) vs SPY +67.34%, EW +66.58%; beat EW 2 of 25 rolling 12m windows; REJECTED; no 5y test; batch closed | Yes (PKJ-060) | `F:\pk-research\stage2_overnight_c2_3y\REPORT_C2_3Y.md` |
 
 ## Data-quality checks on record
 

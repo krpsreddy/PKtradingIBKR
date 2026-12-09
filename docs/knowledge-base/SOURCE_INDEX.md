@@ -95,3 +95,12 @@ All 40 folders in `F:\pk-research` and all `F:\pk*` roots were listed. Previousl
 | `F:\pktradingIBKR` | Older project copy on `phase-181-paper-execution-research` (6006c6f, 2026-05-26) | Stale, last write 2026-12-02 |
 | `F:\pk-windows-production` | Production build | READ ONLY, not opened |
 | `F:\clone-tools`, `F:\GKMinistries`, `F:\marrage` etc. | Unrelated personal / tool folders | Out of scope |
+
+## 7. New-edge batch C1/C2/C3 reports (2026-12-08 late evening)
+
+| File | Note | SHA256 |
+|---|---|---|
+| `F:\pk-research\stage1_new_edges_signal_counts_v2\REPORT.md` | Counting only: C1/C2 84 cohorts each; C3 59 S&P 100 / 266 S&P 500 events; RULES_FROZEN SHA256 A5044E6D...1B0474 | 54CF45F2A76A071B1BEF0CE90FA5994E89917C47E92099434A3B874312EB7C43 |
+| `F:\pk-research\stage2_seasonality_c1_1y\REPORT_C1_1Y.md` | C1 1y: REJECTED | 7F7F98C1147D7AE3F8E7F80F24AAE8074A3B685411474B82D6271586EB7B8524 |
+| `F:\pk-research\stage2_overnight_c2_1y\REPORT_C2_1Y.md` | C2 1y screen | CA614990A29132CB95A3E09484DF62B6B5F11B06D3029DB6C1F617A1032FD4AD |
+| `F:\pk-research\stage2_overnight_c2_3y\REPORT_C2_3Y.md` | C2 3y: REJECTED; batch closed | 8B12FD7D35A4B76E5CBC1FCB5FCE284C55C523123711A9D738851680598B4C59 |

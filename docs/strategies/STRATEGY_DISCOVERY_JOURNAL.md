@@ -55,6 +55,9 @@ Rules for this journal:
 | PKJ-046 | Volatility expansion: VE2 range-expansion breakout and VE1 Bollinger squeeze breakout | Volatility contraction / expansion breakout | 1D | EXPERIMENTAL (both) | VE2 OOS 10.9% / max DD 20.9% / PF 1.31 | 1,977 (VE2) | 2026-12-08 |
 | PKJ-047 | MB2 Donchian 100/50 (PKJ-043) on the PIT S&P 100 | Momentum breakout validation | 1D | FAIL (C1, C2, C3, C4) | 5y CAGR 2.66% / max DD 25.8% / PF 1.14 vs SPY 11.17% | 136 (5y) / 83 (3y) | 2026-12-08 |
 | PKJ-048 | PKJ-025 and SPY Trend A rerun under the same S&P 100 conditions | Rerun of existing strategies, rules unchanged | 1D | both FAIL | 5y CAGR PKJ-025 3.91% / SPY Trend A 8.43% vs SPY 11.17% | 1,905 (PKJ-025, 5y) | 2026-12-08 |
+| PKJ-059 | C1 Same-calendar-month seasonality (PIT S&P 100, top 10, monthly) | Calendar / seasonality | 1D, monthly rebalance | REJECTED 2026-12-08 after 1-year screen; research batch closed | 1y net -3.88% vs SPY +9.52%, EW S&P 100 +13.61%; PF 0.99; max DD -34.2% | 120 position-cohorts (12 cohorts) | 2026-12-08 |
+| PKJ-060 | C2 Overnight vs daytime clienteles (PIT S&P 100, top 10, monthly) | Overnight vs intraday returns | 1D, monthly rebalance | REJECTED 2026-12-08 after 3-year validation; no 5-year test; batch closed | 1y net +13.94% (PF 1.36); 3y net +30.09% (CAGR 9.16%) vs SPY +67.34%, EW +66.58%; beat EW in 2 of 25 rolling 12-month windows | 120 (1y) / 360 (3y) position-cohorts | 2026-12-08 |
+| PKJ-061 | C3 Insider opportunistic cluster buys (SEC Form 4; S&P 100 primary, S&P 500 side check) | Insider information | 1D, event-driven | NOT TESTED: too few S&P 100 signals; batch closed | count only; no returns | 59 S&P 100 events / 266 S&P 500 side check (~7 years) | 2026-12-08 |
 
 \* Holdout A uses the 17-symbol universe picked in 2026, which inflates trend and momentum results (survivorship). Holdout B is the fairer test.
 
@@ -1202,3 +1205,45 @@ Research only (laptop, uncommitted). Common setup for PKJ-047 and PKJ-048:
 5. **Status:**
    - None of the three strategies has a repeatable edge on the PIT S&P 100 over the last 5 and 3 years after realistic IBKR costs.
    - SPY Trend A is the most robust to costs and the most consistent, but it is a market-beta trend sleeve whose gains are concentrated in a few holdings, not an edge over SPY.
+
+## New-edge research batch (2026-12-08, late evening): C1 seasonality, C2 overnight/daytime, C3 insider clusters - CLOSED
+
+Research only. Rules frozen before counting (`F:\pk-research\stage1_new_edges_signal_counts_v2\RULES_FROZEN.txt`, SHA256 A5044E6D...1B0474). Counting only first, then staged tests with owner approval. No production, scanner or app changes; nothing approved for live trading.
+
+### PKJ-059 — C1 Same-calendar-month seasonality — REJECTED 2026-12-08 after 1-year screen
+
+1. **Name and category:** same-calendar-month seasonality, long only, PIT S&P 100.
+2. **Exact rules (frozen):** on the last trading day of month M-1, score = average excess return (stock minus equal-weight signal-date PIT members) in calendar month M over the previous 5 years (all 5 needed); buy top 10; hold month M; no stop; no regime filter. Tests used next-trading-day-open execution (owner-required; differs from the frozen close entry - execution assumption only).
+3. **Signal count:** 84 monthly cohorts (signals at month-ends 2019-12-31 .. 2026-11-30); 130 positions in the last 12 months. Data quality passed.
+4. **1-year test** (12 target months Dec 2025 - Nov 2026; $10,000, 10 equal-weight; costs 0.05% + 0.10% per side):
+   - C1 net **-3.88%** (gross -0.88%) vs SPY **+9.52%** and EW PIT S&P 100 **+13.61%**.
+   - Max drawdown -34.2%. Profit factor 0.99. Win rate 49.2%. 120 position-cohorts.
+5. **Status:** **REJECTED** 2026-12-08 by Purushotham after the 1-year screen (net -3.88% vs SPY +9.52%). No tuning or variations; no further test.
+6. **Source:** `F:\pk-research\stage1_new_edges_signal_counts_v2\REPORT.md`; `F:\pk-research\stage2_seasonality_c1_1y\REPORT_C1_1Y.md`.
+
+### PKJ-060 — C2 Overnight vs daytime clienteles — REJECTED 2026-12-08 after 3-year validation
+
+1. **Name and category:** overnight vs daytime clienteles (gap-up then intraday fade), long only, PIT S&P 100.
+2. **Exact rules (frozen):** score = number of the 21 sessions ending at the month-end d with overnight > 0 (open / prior close) and intraday < 0 (close / open); tie-break = larger mean overnight; buy top 10 at the month-end; exit next month-end. Tests used next-trading-day-open execution.
+3. **Signal count:** 84 monthly cohorts. Yahoo opens checked against Nasdaq.com historical: reliable enough for C2.
+4. **1-year test** (Dec 2025 - Nov 2026): net **+13.94%**, profit factor 1.36, max drawdown -15.3%. Beat SPY (+9.52%) and roughly matched EW S&P 100 (+13.61%). Heavily concentrated in a few trades (NOW, TXN).
+5. **3-year validation** (36 target months Dec 2023 - Nov 2026):
+   - C2 net **+30.09%** (CAGR 9.16%) vs SPY **+67.34%** and EW S&P 100 **+66.58%**.
+   - Yearly blocks vs EW: -6.6, -20.1, +0.5 points.
+   - Beat EW in only 2 of 25 rolling 12-month windows; monthly correlation with EW 0.78.
+   - Without its top 5 trades: +6.2% over 3 years.
+   - No 5-year test run.
+6. **Status:** **REJECTED** 2026-12-08 by Purushotham after the 3-year validation. It made money but did not beat holding the market. No tuning, no production integration, no live trading.
+7. **Source:** `F:\pk-research\stage2_overnight_c2_1y\REPORT_C2_1Y.md`; `F:\pk-research\stage2_overnight_c2_3y\REPORT_C2_3Y.md`.
+
+### PKJ-061 — C3 Insider opportunistic cluster buys — NOT TESTED (too few signals)
+
+1. **Name and category:** insider opportunistic cluster buys from SEC Form 4. S&P 100 PIT primary; S&P 500 PIT side check.
+2. **Exact rules (frozen):** non-derivative code P purchases by an officer or director, no 10b5-1 flag, >= $100k per filing, opportunistic (not routine); cluster = >= 2 distinct opportunistic buyers within 14 calendar days; entry = first regular open after acceptance of the completing filing; hold 20 sessions, 8% stop (not evaluated).
+3. **Signal count:** **59** S&P 100 events (~8.5/year; 12 in the last year); S&P 500 side check **266** (~38/year). SEC Form 4 data adequate for counting.
+4. **Backtests:** none. Too few S&P 100 signals to test.
+5. **Status:** **NOT TESTED** (too few signals). Research batch C1/C2/C3 closed.
+6. **Source:** `F:\pk-research\stage1_new_edges_signal_counts_v2\REPORT.md`.
+
+**Batch status:** CLOSED 2026-12-08. C1 rejected, C2 rejected, C3 not tested.
+**Lesson:** a strategy making money is not an edge unless it beats holding the market (SPY and equal-weight S&P 100) after costs and realistic execution. No rescue by tuning. Next focus: a genuinely independent stock-selection edge. Nothing approved for live trading.

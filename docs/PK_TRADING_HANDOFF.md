@@ -497,6 +497,16 @@ OOS 2016-2026, base 0.06%/side:
 | Paper-trade SPY Trend A 1/N as a risk overlay | Open option (no rule changes, paper only) |
 | TradingView | kpreddy554 keeps PKJ-025 saved; SPY Trend ADJ is unsaved |
 
+
+### R13. Update 2026-12-08 (late evening): new-edge batch C1/C2/C3 - CLOSED
+
+- Counting (frozen rules SHA256 A5044E6D...1B0474, data quality passed): C1 and C2 84 monthly cohorts each; C3 59 S&P 100 events (too few), S&P 500 side check 266.
+- C1 seasonality (PKJ-059), 1y: net -3.88% vs SPY +9.52%, EW S&P 100 +13.61%; max DD -34.2%; PF 0.99. **REJECTED** 2026-12-08.
+- C2 overnight/daytime (PKJ-060), 1y: net +13.94%, PF 1.36, max DD -15.3%. 3y: net +30.09% (CAGR 9.16%) vs SPY +67.34%, EW +66.58%; yearly vs EW -6.6, -20.1, +0.5 pts; beat EW in 2 of 25 rolling 12-month windows; without top 5 trades +6.2%. **REJECTED** 2026-12-08; no 5-year test.
+- C3 insider clusters (PKJ-061): not tested (too few S&P 100 signals).
+- Batch closed. Lesson: making money is not an edge unless it beats holding the market (SPY and EW S&P 100) after costs and realistic execution; no rescue by tuning; next focus is a genuinely independent stock-selection edge.
+- Nothing approved for live trading; no production changes.
+- Reports: `F:\pk-research\stage1_new_edges_signal_counts_v2\REPORT.md`, `F:\pk-research\stage2_seasonality_c1_1y\REPORT_C1_1Y.md`, `F:\pk-research\stage2_overnight_c2_1y\REPORT_C2_1Y.md`, `F:\pk-research\stage2_overnight_c2_3y\REPORT_C2_3Y.md`.
 ## Hard rules (PK's standing rules)
 
 1. No live orders, ever. Never connect the backend to a live IBKR account. The simulator uses blocked ports and simulated fills; the live gateway (:4001, PID 9820) is never touched.

@@ -17,6 +17,7 @@
 > | Tests | 402 backend tests, 3 known failures (all in `com.tradingbot.swing.daily.trend`, they predate this work). Flutter: 91 tests passed at `9bb6e90`; at `da5e6b4` REQUIRES VERIFICATION. |
 > | Open issue | Scanning OFF after a restart: fix `0592ef7` verified on 3 restarts, but the owner keeps the item OPEN. |
 > | Outdated in this file | "Latest phase 212", "portfolio orchestration (max 1 position)", `NanoScannerScheduler`, `frontend/` module list. Phases 222-241 and the PKJ-025 work are not described below. |
+> | New-edge batch (2026-12-08 late evening) | C1 seasonality (PKJ-059) REJECTED after 1y; C2 overnight/daytime (PKJ-060) REJECTED after 3y; C3 insider clusters (PKJ-061) not tested (too few signals). Batch closed. Rule: a strategy making money is not an edge unless it beats holding the market (SPY and equal-weight S&P 100) after costs and realistic execution. Nothing approved for live trading. |
 
 ---
 

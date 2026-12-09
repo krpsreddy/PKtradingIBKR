@@ -24,6 +24,16 @@
 | Intraday engine | IMPLEMENTED, paused; intraday research failed | HO C5 | None |
 | IBKR execution | Implemented, OFF at startup, fail-closed; no live orders | HO E; 55dea45 | None |
 
+
+### Update 2026-12-08 (late evening): new-edge batch C1/C2/C3 - CLOSED
+
+| Item | Status 2026-12-08 | Evidence | Real-money results |
+|---|---|---|---|
+| C1 seasonality (PKJ-059) | REJECTED after 1y screen (net -3.88% vs SPY +9.52%, EW S&P 100 +13.61%) | `F:\pk-research\stage2_seasonality_c1_1y\REPORT_C1_1Y.md` | None |
+| C2 overnight/daytime (PKJ-060) | REJECTED after 3y validation (net +30.09% vs SPY +67.34%, EW +66.58%; beat EW 2 of 25 rolling 12m windows); no 5y test | `F:\pk-research\stage2_overnight_c2_3y\REPORT_C2_3Y.md` | None |
+| C3 insider clusters (PKJ-061) | NOT TESTED (59 S&P 100 events, too few; S&P 500 side check 266) | `F:\pk-research\stage1_new_edges_signal_counts_v2\REPORT.md` | None |
+
+Batch closed. Lesson: making money is not an edge unless it beats holding the market (SPY and EW S&P 100) after costs and realistic execution; no rescue by tuning. Next focus: a genuinely independent stock-selection edge. Nothing approved for live trading.
 ## 2. Decisions (D1-D10; updated after PK's review 2026-12-08 22:30 ET)
 
 | # | Decision |
